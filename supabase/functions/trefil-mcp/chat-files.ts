@@ -485,7 +485,9 @@ export async function receiveUpload(
       : await readAttachment(args.archivo);
     if (
       inventory && !/\.xlsx$|\.csv$|\.tsv$/i.test(f.filename) &&
-      !/(csv|spreadsheetml|tab-separated)/i.test(f.mime)
+      !/(csv|spreadsheetml|tab-separated)/i.test(f.mime) &&
+      !(!args.archivo?.file_name &&
+        /^(application\/octet-stream|text\/plain)$/i.test(f.mime))
     ) {
       invalid(
         "Para importar filas adjunta un Excel .xlsx o CSV. Para conservar otro formato usa Guardar archivo.",

@@ -29,13 +29,14 @@ export function OAuthConsentApp() {
     ]);
     if(authorizationError){setError("La solicitud de conexión venció o no es válida. Vuelve a iniciarla desde ChatGPT.");setScreen("blocked");return;}
     if(profileError||!userProfile?.id){setError("Tu cuenta no tiene habilitado el permiso “Conectar asistentes de IA”. El administrador puede activarlo desde Equipo y permisos.");setScreen("blocked");return;}
+    if (authorization && "redirect_url" in authorization) {window.location.assign(authorization.redirect_url);return;}
     setDetails(authorization as AuthorizationDetails);setProfile(userProfile as ConnectedProfile);setScreen("consent");
   },[]);
 
   useEffect(()=>{const id=new URLSearchParams(window.location.search).get("authorization_id")??"";setAuthorizationId(id);if(!id){setError("Falta la solicitud de conexión. Inicia la conexión desde ChatGPT.");setScreen("blocked");return;}void load(id);},[load]);
 
   async function submitLogin(event:FormEvent<HTMLFormElement>){event.preventDefault();const client=getSupabaseClient();if(!client)return;const fields=new FormData(event.currentTarget);setBusy(true);setError("");try{await signInWithDocument(client,String(fields.get("document")??""),String(fields.get("password")??""));await load(authorizationId);}catch(reason){setError(reason instanceof Error?reason.message:"No se pudo iniciar sesión.");}finally{setBusy(false);}}
-  async function decide(decision:"approve"|"deny"){const client=getSupabaseClient();if(!client)return;setBusy(true);setError("");const result=decision==="approve"?await client.auth.oauth.approveAuthorization(authorizationId):await client.auth.oauth.denyAuthorization(authorizationId);setBusy(false);if(result.error||!result.data?.redirect_url){setError("No se pudo completar la autorización. Vuelve a intentarlo.");return;}window.location.assign(result.data.redirect_url);}
+  async function decide(decision:"approve"|"deny"){const client=getSupabaseClient();if(!client)return;setBusy(true);setError("");const result=decision==="approve"?await client.auth.oauth.approveAuthorization(authorizationId,{skipBrowserRedirect:true}):await client.auth.oauth.denyAuthorization(authorizationId,{skipBrowserRedirect:true});setBusy(false);if(result.error||!result.data?.redirect_url){setError("No se pudo completar la autorización. Vuelve a intentarlo.");return;}window.location.assign(result.data.redirect_url);}
 
   return <main className="oauth-shell"><section className="oauth-brand"><Image src="/brand/trefielectric-logo.jpg" alt="TrefiElectric" width={260} height={260} priority/><div><Bot/><p>CONEXIÓN MCP</p><h1>ChatGPT trabajará con tus permisos.</h1><span>No se comparte tu cédula ni tu contraseña. Cada acción conserva tu identidad laboral y los límites definidos en Equipo.</span></div></section><section className="oauth-card">
     {screen==="loading"&&<State icon={<LoaderCircle className="spin"/>} title="Preparando conexión" text="Verificando la solicitud y tu sesión de Trefil OS…"/>}

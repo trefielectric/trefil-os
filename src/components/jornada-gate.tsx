@@ -164,7 +164,7 @@ function SessionGate({
     publicEnabled === true &&
     !privateEntry &&
     phase !== "ready" &&
-    !(personal && phase === "plan")
+    !((personal || path === "/cargas" || path === "/inventario-central/documentos") && phase === "plan")
   ) {
     return (
       <PublicWorkspace.Provider value={true}>
