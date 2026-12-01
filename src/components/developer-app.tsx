@@ -6,7 +6,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Code2, Copy, KeyRound, Link2, LockKeyhole, RefreshCw, ShieldCheck, Unplug, UsersRound, Webhook } from "lucide-react";
 import { getSupabaseClient, publicSupabaseConfiguration } from "@/lib/supabase/client";
-import { developerRpc, type DeveloperSnapshot } from "@/lib/developer";
 import { signInWithDocument } from "@/lib/workforce";
 import { Field } from "./ui";
 
@@ -25,7 +24,6 @@ function clientConfiguration(client: ClientTab, endpoint: string) {
 export function DeveloperApp() {
   const guest=useContext(PublicWorkspace);
   const configured = publicSupabaseConfiguration().configured;
-  const [snapshot, setSnapshot] = useState<DeveloperSnapshot | null>(null);
   const [screen, setScreen] = useState<"loading" | "signin" | "blocked" | "ready">("loading");
   const [tab, setTab] = useState<MainTab>("mcp");
   const [clientTab, setClientTab] = useState<ClientTab>("chatgpt");
@@ -39,11 +37,10 @@ export function DeveloperApp() {
     setBusy(true);
     setError("");
     try {
-      const data = await developerRpc<DeveloperSnapshot>(client, "developer_snapshot");
-      setSnapshot(data);
+      const {data,error} = await client.rpc("developer_oauth_profile");
+      if (error || !data?.id) throw new Error("Tu cuenta necesita el permiso Conectar asistentes de IA.");
       setScreen("ready");
     } catch (reason) {
-      setSnapshot(null);
       setError(reason instanceof Error ? reason.message : "No se pudo abrir el centro de desarrolladores.");
       setScreen("blocked");
     } finally { setBusy(false); }
@@ -56,12 +53,12 @@ export function DeveloperApp() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => session ? void load() : (setSnapshot(null), setScreen("signin")), 0);
+      timer = setTimeout(() => session ? void load() : setScreen("signin"), 0);
     });
     return () => { subscription.unsubscribe(); if (timer) clearTimeout(timer); };
   }, [load,guest]);
 
-  const endpoint = snapshot?.endpoint ?? "https://kifmqoolaerepvlzrqnk.supabase.co/functions/v1/trefil-mcp";
+  const endpoint = "https://kifmqoolaerepvlzrqnk.supabase.co/functions/v1/trefil-mcp";
   const configuration = useMemo(() => clientConfiguration(clientTab, endpoint), [clientTab, endpoint]);
 
   async function copy(value: string) {
@@ -83,15 +80,15 @@ export function DeveloperApp() {
 
   if (!guest && screen === "loading") return <DeveloperFrame><div className="developer-loading"><RefreshCw className="spin" />Preparando conexiones seguras…</div></DeveloperFrame>;
   if (!guest && !configured) return <DeveloperFrame><AccessState title="Supabase no está configurado" text="El centro MCP necesita la conexión institucional para proteger identidades y permisos." /></DeveloperFrame>;
-  if (!guest && screen === "signin") return <DeveloperFrame><section className="developer-access"><LockKeyhole /><h1>Acceso administrativo</h1><p>Inicia sesión para administrar la conexión con asistentes de IA.</p><form onSubmit={submitLogin}><Field label="Correo o número de cédula"><input name="document" autoComplete="username" required /></Field><Field label="Contraseña"><input name="password" type="password" autoComplete="current-password" required /></Field><button className="button button-primary" disabled={busy}><KeyRound size={16} />Ingresar</button></form><Link href="/equipo/">Ir a Equipo</Link>{error && <p className="developer-feedback error">{error}</p>}</section></DeveloperFrame>;
-  if (!guest && screen === "blocked") return <DeveloperFrame><AccessState title="Acceso restringido" text={error || "Tu rol debe incluir el permiso para administrar integraciones."} action={<Link className="button button-primary" href="/equipo/"><ShieldCheck size={16} />Ir a Equipo</Link>} /></DeveloperFrame>;
+  if (!guest && screen === "signin") return <DeveloperFrame><section className="developer-access"><LockKeyhole /><h1>Conectar mi cuenta</h1><p>Inicia sesión para conectar tu cuenta con asistentes de IA.</p><form onSubmit={submitLogin}><Field label="Correo o número de cédula"><input name="document" autoComplete="username" required /></Field><Field label="Contraseña"><input name="password" type="password" autoComplete="current-password" required /></Field><button className="button button-primary" disabled={busy}><KeyRound size={16} />Ingresar</button></form><Link href="/equipo/">Ir a Equipo</Link>{error && <p className="developer-feedback error">{error}</p>}</section></DeveloperFrame>;
+  if (!guest && screen === "blocked") return <DeveloperFrame><AccessState title="Acceso restringido" text={error || "Tu rol debe incluir el permiso para conectar asistentes de IA."} action={<Link className="button button-primary" href="/equipo/"><ShieldCheck size={16} />Ir a Equipo</Link>} /></DeveloperFrame>;
 
   return <DeveloperFrame>
     <main className="developer-main" aria-busy={busy}>
       <header className="developer-hero"><div><p>TREFIL ELECTRIC · INTEGRACIONES</p><h1>Conexiones de IA</h1><span>Cada persona conecta su propio ChatGPT y conserva exactamente los permisos asignados en Equipo.</span></div><Link className="button button-primary" href="/equipo/"><UsersRound size={17} />Funciones y permisos</Link></header>
       <nav className="developer-tabs" aria-label="Tipos de integración">{([["mcp", "MCP", Link2], ["api", "API REST", Code2], ["webhooks", "Webhooks", Webhook]] as const).map(([id, label, Icon]) => <button key={id} aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><Icon size={17} />{label}</button>)}</nav>
       {notice && <p className="developer-feedback" role="status">{notice}</p>}{error && <p className="developer-feedback error" role="alert">{error}</p>}
-      {tab === "mcp" ? <section className="developer-connection"><div><div className="developer-title"><Link2 /><div><h2>Conexión MCP individual</h2><p>OAuth 2.1, sin claves compartidas.</p></div></div><p>Al conectar, Trefil OS identifica a la persona y entrega a ChatGPT solo las herramientas permitidas por su rol y sus permisos individuales.</p><label>Dirección del servidor</label><div className="developer-copy"><code>{endpoint}</code><button aria-label="Copiar dirección" onClick={() => void copy(endpoint)}><Copy size={18} /></button></div><p className="developer-caution"><ShieldCheck size={15} />Quitar un permiso o desactivar una persona corta ese acceso también en ChatGPT.</p></div><div><nav className="developer-client-tabs" aria-label="Configuración por cliente">{(Object.keys(clientNames) as ClientTab[]).map(id => <button key={id} aria-current={clientTab === id ? "page" : undefined} onClick={() => setClientTab(id)}>{clientNames[id]}</button>)}</nav><div className="developer-code"><button aria-label="Copiar configuración" onClick={() => void copy(configuration)}><Copy size={18} /></button><pre>{configuration}</pre></div></div></section> : <Unavailable tab={tab} />}
+      {tab === "mcp" ? <section className="developer-connection"><div><div className="developer-title"><Link2 /><div><h2>Conexión MCP individual</h2><p>OAuth 2.1, sin claves compartidas.</p></div></div><p>Al conectar, Trefil OS identifica a la persona y entrega a ChatGPT solo las herramientas permitidas por su rol y sus permisos individuales.</p><p>Adjunta un documento al chat y pide guardarlo en Trefil OS. Para importar un inventario en Excel o CSV, indica el tipo y el período. Cada carga devuelve un comprobante.</p><Link href="/cargas/?ingresar=1">Ver cargas de ChatGPT</Link><label>Dirección del servidor</label><div className="developer-copy"><code>{endpoint}</code><button aria-label="Copiar dirección" onClick={() => void copy(endpoint)}><Copy size={18} /></button></div><p className="developer-caution"><ShieldCheck size={15} />Quitar un permiso o desactivar una persona corta ese acceso también en ChatGPT.</p></div><div><nav className="developer-client-tabs" aria-label="Configuración por cliente">{(Object.keys(clientNames) as ClientTab[]).map(id => <button key={id} aria-current={clientTab === id ? "page" : undefined} onClick={() => setClientTab(id)}>{clientNames[id]}</button>)}</nav><div className="developer-code"><button aria-label="Copiar configuración" onClick={() => void copy(configuration)}><Copy size={18} /></button><pre>{configuration}</pre></div></div></section> : <Unavailable tab={tab} />}
     </main>
   </DeveloperFrame>;
 }

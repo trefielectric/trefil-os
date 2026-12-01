@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.1
 import { pipeline } from "npm:@supabase/middleware@1";
 import { withOAuthProtectedResource, withSupabase } from "npm:@supabase/server@1";
 
+import { receiveUpload, uploadTools } from "./chat-files.ts";
+
 const clientOptions = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
 const protocolVersion = "2025-06-18";
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -10,6 +12,7 @@ const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 const oauthSecurity = [{ type: "oauth2", scopes: [] }];
 
 const tools = [
+  ...uploadTools,
   {
     name: "trefil_get_profile",
     description: "Identifica al usuario de Trefil OS conectado y enumera sus funciones autorizadas. No devuelve cédula ni credenciales.",
@@ -110,18 +113,19 @@ function validTaskArguments(args: Record<string, unknown>) {
 }
 
 async function callOAuthTool(client: SupabaseClient, tool: string, args: Record<string, unknown>, profile: Profile) {
+  if (uploadTools.some(item => item.name === tool)) return receiveUpload(client, tool, args);
   if (tool === "trefil_get_profile") return toolContent({
     id: profile.id,
     name: profile.name,
     jobTitle: profile.job_title,
     area: profile.area,
     role: profile.role,
-    permissions: profile.permissions,
+    permissions: profile.permissions, tools: profile.tools,
   });
   if (tool === "trefil_system_status") return toolContent({
     server: "Trefil OS MCP", protocolVersion, authentication: "OAuth 2.1",
-    permissionSource: "Equipo y permisos", connected: ["Equipo"],
-    pendingAdapters: ["Finanzas", "Caja", "Inventarios", "Ventas", "Deudas", "Agenda financiera", "Informes", "Documentos"],
+    permissionSource: "Equipo y permisos", connected: ["Equipo", "Cargas documentales", "Inventarios documentales"],
+    pendingAdapters: ["Finanzas", "Caja", "Ventas", "Deudas", "Agenda financiera", "Informes"],
   });
   if (tool === "trefil_workforce_today") {
     const { data, error } = await client.rpc("developer_oauth_workforce_today");
@@ -172,7 +176,7 @@ async function handleOAuthMcp(request: Request, client: SupabaseClient) {
 async function handleStaticMcp(request: Request, token: string) {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   const started = performance.now();
-  let requestId = crypto.randomUUID();
+  let requestId: string = crypto.randomUUID();
   let keyId = "";
   let method = "unknown";
   let tool: string | null = null;
@@ -237,6 +241,6 @@ Deno.serve((request) => {
   const token = authorization.startsWith("Bearer ")
     ? authorization.slice(7).trim()
     : (request.headers.get("X-Trefil-Access-Token") ?? "").trim();
-  if (/^tos_[a-z0-9]{8}\.[A-Za-z0-9_-]{32,128}$/.test(token)) return handleStaticMcp(request, token);
+  if (Deno.env.get("TREFIL_ENABLE_LEGACY_MCP_KEYS") === "true" && /^tos_[a-z0-9]{8}\.[A-Za-z0-9_-]{32,128}$/.test(token)) return handleStaticMcp(request, token);
   return oauthHandler(request);
 });

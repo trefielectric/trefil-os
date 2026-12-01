@@ -21,7 +21,7 @@ type Phase = "loading" | "login" | "plan" | "ready" | "error";
 export function JornadaGate({ children }: { children: ReactNode }) {
   const path = usePathname();
   const personal = path.replace(/\/$/, "") === "/usuario";
-  if (path.replace(/\/$/, "") === "/acceso") return children;
+  if (["/acceso", "/oauth/consent"].includes(path.replace(/\/$/, ""))) return children;
 
   return (
     <SessionGate
@@ -57,7 +57,7 @@ function SessionGate({
     const current = ++seq.current;
     setPrivateEntry(
       path.startsWith("/oauth/") ||
-        (personal &&
+        ((personal || path === "/cargas" || path === "/inventario-central/documentos") &&
           new URLSearchParams(location.search).get("ingresar") === "1"),
     );
     setActivation(
@@ -201,6 +201,7 @@ function SessionGate({
         )}
       </main>
     );
+  if (phase === "plan" && (path === "/cargas" || path === "/inventario-central/documentos")) return children;
   if (personal || phase !== "ready")
     return (
       <JornadaPanel key={subject} onChange={refresh} personal={personal} />

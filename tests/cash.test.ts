@@ -160,7 +160,8 @@ test('reports keep internal transfers, financing, assets and operating expenses 
   const report=getCashReport(state,{startDate:'2026-10-01',endDate:day});assert.equal(report.externalInflows,'10000.00');assert.equal(report.operatingExpenses,'1000.00');assert.equal(report.otherAssetOutflows,'2000.00');assert.equal(report.internalTransfers,'3000.00');assert.equal(report.closingAvailable,'6500.00');assert.equal(report.excludedOutflows,'500.00');assert(!JSON.stringify(report).includes('DETALLE PRIVADO'));assert.equal(report.accounts.reduce((sum,row)=>sum+BigInt(row.closing.replace('.','')),0n),650000n);assert(!JSON.stringify(report).includes('1234567890'));
 });
 
-test('legacy compensating reversals net report expenses without deleting the original posting',()=>{
+test('legacy compensating reversals net report expenses without deleting the original posting',(t)=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-30T16:00:00Z')});
   const state=createDemoState();const expense=state.transactions.find(row=>row.kind==='expense'&&row.status==='posted')!;const before=getCashReport(state,{startDate:'2026-11-01',endDate:'2026-11-30'});const pending=reverseTransaction(state,expense.id,'Corrección de prueba documentada',DEMO_ACTORS.treasury);const after=approveTransaction(pending,pending.transactions[0].id,DEMO_ACTORS.admin);const report=getCashReport(after,{startDate:'2026-11-01',endDate:'2026-11-30'});assert.equal(BigInt(before.operatingExpenses.replace('.',''))-BigInt(report.operatingExpenses.replace('.','')),BigInt(expense.amount.replace('.','')));assert(report.movements.some(row=>row.reversalOf===expense.id));
   const local=bankMovement(base());assert.throws(()=>reverseTransaction(local,local.transactions[0].id,'Corrección requiere identidad',owner),/autorización institucional/);
 });
