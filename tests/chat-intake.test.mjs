@@ -39,12 +39,22 @@ test("un adjunto autorizado queda disponible como lote y original, con deduplica
   `);
   await db.exec(await migration("inventory_uploaded_document_batches"));
   await db.exec(await migration("recepcion_archivos_chatgpt"));
+  await db.exec(`
+    create schema auth;
+    create function auth.jwt() returns jsonb language sql as $$select '{}'::jsonb$$;
+    create schema plant_ops;
+    create table plant_ops.access(person uuid,profile text);
+    create table plant_ops.document_batches(id uuid primary key,folder_path text,imported_at timestamptz);
+    create table plant_ops.document_imports(id uuid primary key,batch_id uuid,filename text,content bytea);
+    create function jornada.ready(uuid) returns boolean language sql as $$select true$$;
+  `);
+  await db.exec(await migration("bandeja_documental_unificada"));
   const owner="90000000-0000-4000-8000-000000000001", reader="90000000-0000-4000-8000-000000000002";
   await db.exec(`insert into workforce.people values ('${owner}','Usuario de prueba',array['ai_connect','documents_upload','inventory_register','inventory_view']),('${reader}','Lector',array['ai_connect']);
     select set_config('test.person','${owner}',false);set role authenticated;`);
   const scalar=async(sql,params=[])=>Object.values((await db.query(sql,params)).rows[0])[0];
   const client={rpc:async(name,a)=>{try{
-    const result=await scalar("select public.developer_receive_chat_upload($1,$2,$3,$4,$5,$6,$7,$8)",[a.p_name,a.p_mime,a.p_content,a.p_type,a.p_period,a.p_cutoff,a.p_sheet,JSON.stringify(a.p_rows)]);
+    const result=name==="developer_receive_onedrive" ? await scalar("select public.developer_receive_onedrive($1,$2,$3,$4,$5)",[a.p_name,a.p_mime,a.p_content,a.p_url,a.p_size]) : await scalar("select public.developer_receive_chat_upload($1,$2,$3,$4,$5,$6,$7,$8)",[a.p_name,a.p_mime,a.p_content,a.p_type,a.p_period,a.p_cutoff,a.p_sheet,JSON.stringify(a.p_rows)]);
     return {data:result,error:null};
   }catch(error){return {data:null,error};}}};
   t.mock.method(globalThis,"fetch",async()=>new Response(original,{headers:{"content-type":"text/csv"}}));
@@ -65,6 +75,18 @@ test("un adjunto autorizado queda disponible como lote y original, con deduplica
   await assert.rejects(db.query("select jornada.check_request()"),/jornada/);
   const profile=await scalar("select public.developer_oauth_profile()");assert.ok(profile.tools.includes("trefil_importar_inventario"));
   const text=await receiveUpload(client,"trefil_guardar_texto",{nombre:"Novedad",texto:"Texto de prueba"});assert.notEqual(text.isError,true,text.content[0].text);
+  const driveArgs={archivo:args.archivo,origen:"https://trefielectric-my.sharepoint.com/Documents/prueba.csv",bytes:Buffer.byteLength(original)};
+  const imported=await receiveUpload(client,"trefil_importar_onedrive",driveArgs);
+  assert.notEqual(imported.isError,true,imported.content[0].text);
+  const received=JSON.parse(imported.content[0].text);
+  assert.equal(received.origen,"OneDrive");assert.match(received.sha256,/^[a-f0-9]{64}$/);
+  const retry=JSON.parse((await receiveUpload(client,"trefil_importar_onedrive",driveArgs)).content[0].text);
+  assert.equal(retry.comprobante,received.comprobante);
+  assert.ok((await scalar("select public.chat_uploads()")).files.some(f=>f.source==="OneDrive · ChatGPT"&&f.id===received.comprobante));
+  assert.equal((await receiveUpload(client,"trefil_importar_onedrive",{...driveArgs,bytes:1})).isError,true);
+  assert.equal((await receiveUpload(client,"trefil_importar_onedrive",{...driveArgs,origen:"https://example.com/a"})).isError,true);
+  const viaWeb=await scalar("select public.receive_platform_file($1,$2,$3)",["prueba.csv","text/csv",Buffer.from(original).toString("base64")]);
+  assert.equal(viaWeb,received.comprobante);
   await scalar("select set_config('test.person',$1,false)",[reader]);
   assert.equal((await scalar("select public.chat_uploads()")).total,0);
   await assert.rejects(db.query("select public.chat_uploads($1,0)",[first.comprobante]),/acceso/);

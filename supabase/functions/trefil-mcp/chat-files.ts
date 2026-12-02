@@ -66,6 +66,29 @@ const annotations = {
 };
 export const uploadTools = [
   {
+    name: "trefil_importar_onedrive",
+    title: "Importar el original de OneDrive",
+    description:
+      "Guarda en Trefil OS el archivo de OneDrive recuperado con Microsoft SharePoint fetch(download_raw_file=true). Usa el file_uri devuelto como archivo, el enlace institucional del elemento como origen y el tamaño en bytes de Microsoft. Para carpetas recorre sus elementos y conserva el comprobante de cada archivo. Máximo 4 MiB por archivo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        archivo: file,
+        origen: {
+          type: "string",
+          description:
+            "web_url del archivo de Trefielectric en OneDrive o SharePoint",
+        },
+        bytes: { type: "integer", minimum: 1, maximum: 4194304 },
+      },
+      required: ["archivo", "origen", "bytes"],
+      additionalProperties: false,
+    },
+    securitySchemes: scheme,
+    annotations,
+    _meta: { "openai/fileParams": ["archivo"] },
+  },
+  {
     name: "trefil_subir_archivo",
     title: "Guardar un archivo en Trefil OS",
     description:
@@ -493,19 +516,56 @@ export async function receiveUpload(
         "Para importar filas adjunta un Excel .xlsx o CSV. Para conservar otro formato usa Guardar archivo.",
       );
     }
+    const fromDrive = tool === "trefil_importar_onedrive";
+    let source = "";
+    if (fromDrive) {
+      let url: URL;
+      try {
+        url = new URL(args.origen);
+      } catch {
+        return invalid("Falta el enlace al original en OneDrive.");
+      }
+      if (
+        url.protocol !== "https:" ||
+        !["trefielectric.sharepoint.com", "trefielectric-my.sharepoint.com"]
+          .includes(url.host) ||
+        url.username || url.password
+      ) invalid("Se requiere un archivo del OneDrive institucional.");
+      const guid = url.searchParams.get("sourcedoc");
+      url.search = "";
+      url.hash = "";
+      if (guid && /^[{}0-9a-f-]+$/i.test(guid)) {
+        url.searchParams.set("sourcedoc", guid);
+      }
+      source = url.href;
+      if (!Number.isInteger(args.bytes) || args.bytes !== f.bytes.length) {
+        invalid(
+          "La descarga no coincide con el tamaño del original de OneDrive.",
+        );
+      }
+    }
     const parsed = inventory
       ? await parseInventory(f.bytes, args)
       : { sheet: "", rows: [] };
-    const { data, error } = await client.rpc("developer_receive_chat_upload", {
+    const common = {
       p_name: f.filename,
       p_mime: f.mime,
       p_content: base64(f.bytes),
-      p_type: inventory ? args.tipo : "",
-      p_period: inventory ? args.periodo : "",
-      p_cutoff: inventory ? args.corte || null : null,
-      p_sheet: parsed.sheet,
-      p_rows: parsed.rows,
-    });
+    };
+    const { data, error } = fromDrive
+      ? await client.rpc("developer_receive_onedrive", {
+        ...common,
+        p_url: source,
+        p_size: f.bytes.length,
+      })
+      : await client.rpc("developer_receive_chat_upload", {
+        ...common,
+        p_type: inventory ? args.tipo : "",
+        p_period: inventory ? args.periodo : "",
+        p_cutoff: inventory ? args.corte || null : null,
+        p_sheet: parsed.sheet,
+        p_rows: parsed.rows,
+      });
     if (error) {
       if (error.code === "42501") {
         invalid("Tu cuenta ya no tiene permiso para esta carga.");

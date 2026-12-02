@@ -2,7 +2,7 @@ import { ChatUploads } from "@/components/chat-intake";
 import "../inventario-central/inventory.css";
 
 export const metadata = {
-  title: "Cargas de ChatGPT · Trefil OS",
+  title: "Bandeja de cargas · Trefil OS",
   robots: { index: false, follow: false },
 };
 export default function Page() {

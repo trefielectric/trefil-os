@@ -41,10 +41,12 @@ type Upload = {
   id: string;
   filename: string;
   created_at: string;
-  person: string;
+  person: string | null;
   note: string;
   batch: string | null;
-  bytes: number;
+  bytes: number | null;
+  source: string;
+  downloadable: boolean;
 };
 
 async function rpc<T>(
@@ -120,7 +122,7 @@ function Frame(
             : (
               <>
                 <a href="/inventario-central/">Inventario central</a>
-                <a href={uploads}>Cargas de ChatGPT</a>
+                <a href={uploads}>Bandeja de cargas</a>
               </>
             )}
         </nav>
@@ -171,10 +173,59 @@ export function ChatUploads() {
   const [page, setPage] = useState(1);
   const [downloadError, setDownloadError] = useState("");
   const [downloading, setDownloading] = useState("");
-  const files = useData<{ files: Upload[]; total: number }>("chat_uploads", {
+  const [uploading, setUploading] = useState(false);
+  const [receipt, setReceipt] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const files = useData<
+    {
+      files: Upload[];
+      total: number;
+      chat_total: number;
+      can_upload: boolean;
+      archive_shift_needed: boolean;
+    }
+  >("chat_uploads", {
     p_id: null,
     p_offset: (page - 1) * 30,
   }, !guest);
+  async function upload(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const file = new FormData(form).get("archivo");
+    setReceipt("");
+    setUploadError("");
+    if (!(file instanceof File) || !file.size || file.size > 4194304) {
+      setUploadError("Selecciona un archivo de hasta 4 MiB.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const parts: string[] = [];
+      for (let start = 0; start < bytes.length; start += 16384) {
+        parts.push(
+          String.fromCharCode(...bytes.subarray(start, start + 16384)),
+        );
+      }
+      const id = await rpc<string>("receive_platform_file", {
+        p_name: file.name,
+        p_mime: file.type || "application/octet-stream",
+        p_content: btoa(parts.join("")),
+      });
+      setReceipt(file.name + " · " + id);
+      form.reset();
+      setPage(1);
+      files.reload();
+    } catch (error) {
+      setUploadError(
+        error instanceof Error
+          ? error.message
+          : "La carga no pudo completarse.",
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
   async function download(id: string) {
     setDownloadError("");
     setDownloading(id);
@@ -204,32 +255,70 @@ export function ChatUploads() {
     }
   }
   return (
-    <Frame title="Cargas de ChatGPT" section="files">
+    <Frame title="Bandeja de cargas" section="files">
       {guest ? <Login url={uploads} /> : (
         <>
           <div className="hub-filters">
             <p>
-              Adjunta un archivo en el chat y pide guardarlo en Trefil OS. Aquí
-              puedes consultar el comprobante y descargar el original.
+              Consulta los archivos recibidos y los inventarios que ya se
+              importaron.
             </p>
             <button onClick={files.reload}>Actualizar</button>
           </div>
+          {files.data?.can_upload && (
+            <form className="hub-form" onSubmit={upload}>
+              <label>
+                Subir un documento (hasta 4 MiB)<input
+                  type="file"
+                  name="archivo"
+                  required
+                  disabled={uploading}
+                />
+              </label>
+              <button type="submit" disabled={uploading}>
+                {uploading ? "Guardando…" : "Guardar archivo"}
+              </button>
+            </form>
+          )}
+          {receipt && (
+            <p role="status" className="hub-notice">
+              Archivo guardado. Comprobante {receipt}
+            </p>
+          )}
+          {uploadError && (
+            <p role="alert" className="hub-error">{uploadError}</p>
+          )}
+          {files.data?.chat_total === 0 && (
+            <p>
+              Todavía no se ha recibido un envío desde ChatGPT para esta cuenta.
+              {" "}
+              <a href="/desarrolladores/">Configurar la conexión</a>
+            </p>
+          )}
+          {files.data?.archive_shift_needed && (
+            <p>
+              Para consultar también los originales privados de SharePoint,{" "}
+              <a href="/usuario/?ingresar=1">abre tu jornada</a>.
+            </p>
+          )}
           {downloadError && <p role="alert">{downloadError}</p>}
           {files.error
             ? <Failure message={files.error} retry={files.reload} />
             : !files.data
             ? <p role="status">Consultando archivos…</p>
             : !files.data.total
-            ? <p>Todavía no hay cargas de ChatGPT para tu cuenta.</p>
+            ? <p>Todavía no hay documentos visibles para tu usuario.</p>
             : (
               <>
                 <div className="hub-table">
                   <table>
-                    <caption>{files.data.total} archivos recibidos</caption>
+                    <caption>
+                      {files.data.total} documentos y lotes disponibles
+                    </caption>
                     <thead>
                       <tr>
                         <th>Archivo</th>
-                        <th>Responsable</th>
+                        <th>Origen</th>
                         <th>Fecha en Colombia</th>
                         <th>Resultado</th>
                       </tr>
@@ -238,19 +327,33 @@ export function ChatUploads() {
                       {files.data.files.map((f) => (
                         <tr key={f.id}>
                           <td>
-                            <button
-                              disabled={!!downloading}
-                              onClick={() => void download(f.id)}
-                            >
-                              {downloading === f.id
-                                ? "Descargando…"
-                                : f.filename}
-                            </button>
+                            {f.downloadable
+                              ? (
+                                <button
+                                  disabled={!!downloading}
+                                  onClick={() => void download(f.id)}
+                                >
+                                  {downloading === f.id
+                                    ? "Descargando…"
+                                    : f.filename}
+                                </button>
+                              )
+                              : (
+                                <a href={inventory + "&lote=" + f.batch}>
+                                  {f.filename}
+                                </a>
+                              )}
                             <small>
-                              {Math.ceil(f.bytes / 1024)} KB · {f.id}
+                              {f.bytes === null
+                                ? ""
+                                : Math.ceil(f.bytes / 1024) + " KB · "}
+                              {f.id}
                             </small>
                           </td>
-                          <td>{f.person}</td>
+                          <td>
+                            {f.source}
+                            {f.person && <small>{f.person}</small>}
+                          </td>
                           <td>
                             {new Date(f.created_at).toLocaleString("es-CO", {
                               timeZone: "America/Bogota",
