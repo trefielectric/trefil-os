@@ -30,7 +30,10 @@ test("Control de pagos protege el corte interno y solo entrega un corte público
     );
   `);
 
+  const isolation = (await readdir(migrations)).find(file => file.endsWith("_aislar_rpc_control_pagos.sql"));
+  assert.ok(isolation);
   await db.exec(await readFile(new URL(filename, migrations), "utf8"));
+  await db.exec(await readFile(new URL(isolation, migrations), "utf8"));
   const privateCut = { detail: true, months: [{ name: "Proveedor de prueba" }] };
   const publicCut = { detail: false, months: [{ count: 1 }] };
   const folder = "TREFIL os/01 - Documentación original/2026/2. Control de pagos";
