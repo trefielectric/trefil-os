@@ -161,6 +161,7 @@ function SessionGate({
   )
     return <TeamPage />;
   if (
+    path !== "/facturas" &&
     publicEnabled === true &&
     !privateEntry &&
     phase !== "ready" &&
@@ -201,7 +202,7 @@ function SessionGate({
         )}
       </main>
     );
-  if (phase === "plan" && (path === "/cargas" || path === "/inventario-central/documentos")) return children;
+  if (phase === "plan" && (path === "/facturas" || path === "/cargas" || path === "/inventario-central/documentos")) return children;
   if (personal || phase !== "ready")
     return (
       <JornadaPanel key={subject} onChange={refresh} personal={personal} />

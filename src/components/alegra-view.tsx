@@ -12,7 +12,7 @@ type Summary={ready:boolean;kind:'summary';batch?:Batch};
 type PageResult={ready:boolean;kind:Kind;page:number;page_size:number;total:number;items:Record<string,unknown>[]};
 
 const labels:Record<Kind,string>={contacts:'Clientes y contactos',products:'Productos',invoices:'Facturas'};
-const money=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:0});
+const money=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:2});
 const date=new Intl.DateTimeFormat('es-CO',{dateStyle:'medium',timeZone:'UTC'});
 
 function formatDate(value:unknown){return typeof value==='string'&&value?date.format(new Date(`${value}T12:00:00Z`)):'—';}
@@ -52,6 +52,7 @@ export function AlegraView(){
   useEffect(()=>{if(guest||screen!=='ready'||!summary?.ready)return;let active=true;const timer=setTimeout(()=>{setError('');void snapshot<PageResult>(kind,query,page).then(data=>{if(active)setResult(data);}).catch(reason=>{if(active)setError(reason instanceof Error?reason.message:'No se pudo consultar Alegra.');});},250);return()=>{active=false;clearTimeout(timer);};},[guest,kind,page,query,screen,summary?.ready]);
   const pages=Math.max(1,Math.ceil((result?.total??0)/50));
 
+  if(guest)return <AccessState title="Histórico privado de Alegra" text="Ingresa con tu cuenta para consultar las facturas de la empresa." action={<a className="button button-primary" href="/facturas/">Ver facturas</a>}/>;
   if(!guest&&!configured)return <AccessState title="Conexión institucional pendiente" text="Supabase debe estar configurado para proteger la información importada de Alegra."/>;
   if(!guest&&screen==='loading')return <div className={styles.loading}><RefreshCw className={styles.spin} size={18}/>Cargando el histórico de Alegra…</div>;
   if(!guest&&screen==='signin')return <AccessState title="Inicia sesión para consultar Alegra" text="Este histórico contiene datos comerciales y solo se muestra según las funciones y permisos asignados en Equipo." action={<a className="button button-primary" href="/acceso/"><LockKeyhole size={16}/>Iniciar sesión</a>}/>;
@@ -73,7 +74,7 @@ export function AlegraView(){
 function Stat({label,value,detail}:{label:string;value:number;detail?:string}){return <article className={styles.stat}><span>{label}</span><strong>{new Intl.NumberFormat('es-CO').format(value)}</strong>{detail&&<small>{detail}</small>}</article>;}
 function AccessState({title,text:description,action}:{title:string;text:string;action?:React.ReactNode}){return <section className={styles.login}><PackageSearch size={28}/><h2>{title}</h2><p>{description}</p>{action}</section>;}
 
-function DataTable({kind,rows}:{kind:Kind;rows:Record<string,unknown>[]}){
+export function DataTable({kind,rows}:{kind:Kind;rows:Record<string,unknown>[]}){
   if(!rows.length)return <div className={styles.empty}><PackageSearch size={30}/><h2>Sin resultados</h2><p>No encontramos registros con esa búsqueda.</p></div>;
   if(kind==='contacts')return <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Nombre</th><th>Identificación</th><th>Ubicación</th><th>Contacto</th><th>Estado</th></tr></thead><tbody>{rows.map(row=><tr key={String(row.id)}><td><strong>{text(row.full_name)}</strong><br/><span className={styles.muted}>{text(row.person_type)}</span></td><td>{text(row.identification)}<br/><span className={styles.muted}>{text(row.identification_type)}</span></td><td>{text(row.municipality)}<br/><span className={styles.muted}>{text(row.department)}</span></td><td>{text(row.mobile)}<br/><span className={styles.muted}>{text(row.email)}</span></td><td><span className={styles.status}>{text(row.status)}</span></td></tr>)}</tbody></table></div>;
   if(kind==='products')return <div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Código</th><th>Producto</th><th>Categoría</th><th>Unidad</th><th>Costo histórico</th></tr></thead><tbody>{rows.map(row=><tr key={String(row.id)}><td><strong>{text(row.source_code)}</strong></td><td>{text(row.name)}<br/><span className={styles.muted}>{text(row.reference)}</span></td><td>{text(row.category)}</td><td>{text(row.unit)}</td><td>{formatMoney(row.unit_cost)}</td></tr>)}</tbody></table></div>;
