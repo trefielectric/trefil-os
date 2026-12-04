@@ -179,7 +179,7 @@ function saveFile(file: DownloadedFile) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function PublicCashFiles() {
+export function PublicCashFiles() {
   const files = useData<CashFile[] | null>("cash_history_public_files", {}, true, publicRpc<CashFile[] | null>);
   const [downloading, setDownloading] = useState("");
   const [error, setError] = useState("");

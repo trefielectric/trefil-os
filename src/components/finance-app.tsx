@@ -6,6 +6,7 @@ import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Package, LayoutDashboard, ArrowRightLeft, Wallet, Landmark, CheckCheck, ShieldCheck, Bell, Activity, Settings, Search, ChevronDown, ChevronRight, Plus, Download, ArrowUpRight, ArrowDownLeft, ArrowRight, Building2, Menu, X, HardDrive, Check, LockKeyhole, Users, ShoppingCart, Code2, CalendarClock, FileBarChart, Archive, Receipt } from 'lucide-react';
 import { createEmptyState, formatCOP, getAccountBalance, getDebtBalance, deriveAlerts, toCents, fromCents, add } from '@/lib/finance';
 import type { State, Actor, Transaction } from '@/lib/finance';
+import { HISTORICAL_CASH_MONTHS, loadHistoricalCash, type HistoricalCashSnapshot } from '@/lib/historical-cash';
 import { LOCAL_STORAGE_KEY, LOCAL_WRITER_LOCK, initializeLocalStateStorage, decodeDemoState, inspectDemoState, holdDemoWriterLease } from '@/lib/demo-state';
 import { Badge, Empty, MutationFeedbackContext } from './ui';
 import { Brand, MobileBrand } from './brand';
@@ -18,7 +19,7 @@ import { InventoryView } from './inventory-view';
 import { InventoryCashLinks, InventorySupplierOffsets } from './inventory-integrations-view';
 import { InventoryReportsView } from './inventory-reports-view';
 import { CashHistory } from './cash-history';
-import { PublicCashArchive } from './chat-intake';
+import { HistoricalCashWorkspace, type HistoricalCashView } from './historical-cash-workspace';
 import '../app/inventario-central/inventory.css';
 import { CashModule, type CashModuleTab } from './cash-module';
 import { SalesModule } from './sales-module';
@@ -69,6 +70,15 @@ const titles:Record<View,{title:string;subtitle:string}> = {
   team:{title:'Tu equipo, en un solo lugar.',subtitle:'Personas, contraseñas, permisos y horarios sin salir de Trefil OS.'},
 };
 
+const historicalTitles:Record<HistoricalCashView,{title:string;subtitle:string}> = {
+  overview:{title:'Resumen general',subtitle:'Indicadores y movimientos del histórico de Caja.'},
+  transactions:{title:'Movimientos',subtitle:'Consulta y filtra las referencias del libro histórico.'},
+  accounts:{title:'Caja y cuentas',subtitle:'Saldos documentados por cuenta y archivos originales de Caja.'},
+  reports:{title:'Informes',subtitle:'Consulta el corte histórico de Caja por mes.'},
+};
+
+type HistoricalCashResult = { snapshot: HistoricalCashSnapshot; error?: never } | { snapshot?: never; error: string };
+
 const viewPermission:Record<View,string> = {
   overview:'finance_view',transactions:'finance_view',accounts:'cash_view',agenda:'agenda_view',
   inventory:'inventory_view',sales:'sales_view',debts:'debts_view',reports:'reports_view',
@@ -86,7 +96,12 @@ export function FinanceApp() {
   const [actorId,setActorId]=useState('');
   const [requestedView,setView]=useState<View>('overview');
   const view=allowed(requestedView)?requestedView:(navItems.find(item=>allowed(item.id)&&item.id!=='alegra')?.id??'team');
-  const publicCashDashboard=guest&&(view==='overview'||view==='accounts');
+  const historicalView=guest&&(view==='overview'||view==='transactions'||view==='accounts'||view==='reports')?view:null;
+  const publicCashDashboard=historicalView!==null;
+  const [historicalCash,setHistoricalCash]=useState<HistoricalCashResult|null>(null);
+  const [historicalMonth,setHistoricalMonth]=useState<number>(HISTORICAL_CASH_MONTHS.length);
+  const [allHistoricalMovements,setAllHistoricalMovements]=useState(false);
+  const historicalRequest=useRef<Promise<HistoricalCashSnapshot>|null>(null);
   const [cashTab,setCashTab]=useState<CashModuleTab>('operations');
   const [location,setLocation]=useState('all');
   const [period,setPeriod]=useState(DEMO_DATE.slice(0,7));
@@ -104,6 +119,16 @@ export function FinanceApp() {
   const hasWriterLock=useRef(false);
   const lastSnapshot=useRef<string|null>(null);
   const readOnlyReason=useRef('Esperando el control de escritura del espacio local.');
+  useEffect(()=>{
+    if(!publicCashDashboard||historicalCash)return;
+    let active=true;
+    historicalRequest.current??=loadHistoricalCash();
+    void historicalRequest.current.then(
+      snapshot=>{if(active)setHistoricalCash({snapshot});},
+      reason=>{if(active)setHistoricalCash({error:reason instanceof Error?reason.message:'No se pudo consultar el histórico de Caja.'});},
+    );
+    return ()=>{active=false;};
+  },[publicCashDashboard,historicalCash]);
   const notify=useCallback((message:string)=>{setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),5500);},[]);
   useEffect(()=>{
     const navigate=()=>{const [section,tab]=window.location.hash.slice(1).split('/');if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
@@ -216,9 +241,15 @@ export function FinanceApp() {
   const props:ViewProps={state,actor,location,mutate,notify};
   const hasAccounts=visibleAccounts(state,location).some(account=>account.active);
   const exportReport=()=>openCash('reports');
-  const heading=publicCashDashboard
-    ? {title:view==='overview'?'Resumen general':'Caja y cuentas',subtitle:'Movimientos, saldos mensuales y archivos originales de Caja.'}
-    : titles[view];
+  const heading=historicalView?historicalTitles[historicalView]:titles[view];
+  const changeHistoricalMonth=(month:number)=>{
+    setAllHistoricalMovements(month===0);
+    if(month!==0)setHistoricalMonth(month);
+  };
+  const retryHistoricalCash=()=>{
+    historicalRequest.current=null;
+    setHistoricalCash(null);
+  };
   return <MutationFeedbackContext.Provider value={{message:actionError,clear:clearActionError}}><div className="app-shell">
     {sidebarOpen&&<button className="mobile-overlay" aria-label="Cerrar menú" onClick={()=>setSidebarOpen(false)}/>}
     <aside className={'sidebar '+(sidebarOpen?'sidebar-open':'')}>
@@ -240,17 +271,25 @@ export function FinanceApp() {
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
         <section className="page-heading"><div><div className="eyebrow">{view==='team'?'ADMINISTRACIÓN':view==='inventory'||view==='sales'||view==='alegra'?'OPERACIÓN':'FINANZAS'} <span>/</span> {view==='overview'?'VISTA GENERAL':navItems.find(i=>i.id===view)?.label.toUpperCase()}</div><h1>{heading.title.replace(/\.$/,'')}<span className="heading-dot">.</span></h1><p>{guest&&view==='team'?'Directorio de la vista pública.':heading.subtitle}</p></div>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</section>
         {view!=='team'&&!publicCashDashboard&&<div className="context-bar"><div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div><div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
-        {publicCashDashboard&&<div className="hub panel cash-dashboard"><PublicCashArchive/></div>}
-        {!publicCashDashboard&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>{guest?'Movimientos, saldos mensuales y archivos originales de Caja.':'Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.'}</p><a className="button button-primary" href={guest?'/#caja-historica':uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
+        {historicalView&&<HistoricalCashWorkspace
+          view={historicalView}
+          month={historicalView==='transactions'&&allHistoricalMovements?0:historicalMonth}
+          onMonthChange={changeHistoricalMonth}
+          onNavigate={go}
+          snapshot={historicalCash?.snapshot}
+          error={historicalCash?.error}
+          retry={retryHistoricalCash}
+        />}
+        {!guest&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.</p><a className="button button-primary" href={uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
         {view==='overview'&&!guest&&<Overview {...props} period={period} go={go} onDetail={setDetail}/>}
-        {view==='transactions'&&<TransactionsView {...props} period={period} search={search} onSearch={setSearch} onDetail={setDetail} onCreate={()=>openCash('operations')}/>}
+        {view==='transactions'&&!guest&&<TransactionsView {...props} period={period} search={search} onSearch={setSearch} onDetail={setDetail} onCreate={()=>openCash('operations')}/>}
         {view==='accounts'&&!guest&&<div className="hub" style={{minHeight:0,maxWidth:'100%',padding:'0 18px'}}><CashHistory expanded/><h2>Operación manual de este navegador</h2><p>Los registros locales se muestran aparte del histórico compartido.</p></div>}
         {view==='accounts'&&!guest&&<CashModule {...props} tab={cashTab} onTabChange={openCash}/>}
         {view==='agenda'&&<AgendaModule {...props}/>} 
         {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
         {view==='sales'&&<SalesModule {...props}/>} 
         {view==='debts'&&<DebtsModule {...props} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
-        {view==='reports'&&<ReportsModule {...props}/>}
+        {view==='reports'&&!guest&&<ReportsModule {...props}/>}
         {view==='alegra'&&<AlegraView/>}
         {view==='reconciliations'&&<ReconciliationsView {...props}/>}
         {view==='approvals'&&<ApprovalsView {...props} onDetail={setDetail}/>}

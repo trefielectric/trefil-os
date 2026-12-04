@@ -1,37 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getSupabaseClient, publicRpc } from "@/lib/supabase/client";
+import { getSupabaseClient } from "@/lib/supabase/client";
+import {
+  HISTORICAL_CASH_MONTHS as months,
+  loadHistoricalCash,
+  validateHistoricalCashSnapshot,
+  type HistoricalCashSnapshot,
+} from "@/lib/historical-cash";
 
-type Row = [
-  number,
-  string,
-  string,
-  string,
-  number | null,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  string,
-  number | null,
-  string,
-  string,
-];
-type History = {
-  version: number;
-  accounts: string[];
-  names: Record<string, string>;
-  rows: Row[];
-  tot: (number | null)[][];
-  pending?: Record<string, Record<string, string>>;
-  reports: (number | null)[][];
-};
-const months =
-  "Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre".split(
-    " ",
-  );
 const money = (n: number | null) =>
   n == null
     ? "Sin dato"
@@ -41,20 +17,6 @@ const money = (n: number | null) =>
         maximumFractionDigits: 3,
       }).format(n);
 const filename = "CorteCaja202611.json";
-function validateHistory(data: History | null): History {
-  if (!data) throw Error("El histórico de Caja no está disponible.");
-  if (
-    data.version !== 1 ||
-    !Array.isArray(data.accounts) ||
-    !data.names ||
-    !Array.isArray(data.rows) ||
-    data.reports?.length !== months.length ||
-    data.tot?.length !== months.length ||
-    !data.rows.every((row) => Array.isArray(row) && row.length === 15)
-  ) throw Error("El corte no tiene el formato esperado.");
-  return data;
-}
-
 async function loadHistory() {
   const client = getSupabaseClient();
   if (!client) throw Error("Sin conexión institucional.");
@@ -78,13 +40,13 @@ async function loadHistory() {
     );
     if (entry) {
       const file = await read(entry.id, 0);
-      const data: History = JSON.parse(
+      const data: unknown = JSON.parse(
         new TextDecoder().decode(
           Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)),
         ),
       );
       if (file.filename !== filename) throw Error("El corte no tiene el formato esperado.");
-      return validateHistory(data);
+      return validateHistoricalCashSnapshot(data);
     }
     offset += page.files.length;
     if (!page.files.length || offset >= page.total)
@@ -93,21 +55,29 @@ async function loadHistory() {
       );
   }
 }
-export function CashHistory({ expanded = false, publicData = false }: { expanded?: boolean; publicData?: boolean }) {
+export function CashHistory({
+  expanded = false,
+  publicData = false,
+  snapshot,
+  month,
+}: {
+  expanded?: boolean;
+  publicData?: boolean;
+  snapshot?: HistoricalCashSnapshot;
+  month?: number;
+}) {
   const [open, setOpen] = useState(expanded),
-    [data, setData] = useState<History>(),
+    [data, setData] = useState<HistoricalCashSnapshot>(),
     [error, setError] = useState(""),
     [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (location.hash === "#caja-historica") setOpen(true);
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open || snapshot) return;
     let live = true;
     setError("");
-    const request = publicData
-      ? publicRpc<History | null>("cash_history_public_202611").then(validateHistory)
-      : loadHistory();
+    const request = publicData ? loadHistoricalCash() : loadHistory();
     request
       .then((d) => {
         if (live) setData(d);
@@ -118,7 +88,8 @@ export function CashHistory({ expanded = false, publicData = false }: { expanded
     return () => {
       live = false;
     };
-  }, [open, publicData, attempt]);
+  }, [open, publicData, attempt, snapshot]);
+  const history = snapshot ?? data;
   return (
     <section
       id="caja-historica"
@@ -137,8 +108,8 @@ export function CashHistory({ expanded = false, publicData = false }: { expanded
         </button>
       </div>
       {open &&
-        (data ? (
-          <Review data={data} publicData={publicData} />
+        (history ? (
+          <Review key={month ?? "independent"} data={history} publicData={publicData} selectedMonth={month} />
         ) : error ? (
           <p role="alert">{error}{publicData && (
             <> <button onClick={() => setAttempt((value) => value + 1)}>Reintentar</button></>
@@ -149,12 +120,21 @@ export function CashHistory({ expanded = false, publicData = false }: { expanded
     </section>
   );
 }
-function Review({ data: d, publicData }: { data: History; publicData: boolean }) {
-  const [month, M] = useState(publicData ? 0 : months.length),
+function Review({
+  data: d,
+  publicData,
+  selectedMonth,
+}: {
+  data: HistoricalCashSnapshot;
+  publicData: boolean;
+  selectedMonth?: number;
+}) {
+  const [filterMonth, M] = useState(publicData ? 0 : months.length),
     [account, A] = useState(""),
     [status, S] = useState(""),
     [search, Q] = useState(""),
     [page, P] = useState(0);
+  const month = selectedMonth ?? filterMonth;
   const rows = d.rows.filter(
     (r) =>
       (!month || r[0] === month) &&
@@ -188,7 +168,7 @@ function Review({ data: d, publicData }: { data: History; publicData: boolean })
         CorteSoportes.csv para evitar duplicar ingresos.
       </p>
       <div className="hub-filters">
-        <label>
+        {selectedMonth === undefined && <label>
           Mes del libro
           <select
             value={month}
@@ -204,7 +184,7 @@ function Review({ data: d, publicData }: { data: History; publicData: boolean })
               </option>
             ))}
           </select>
-        </label>
+        </label>}
         <label>
           Cuenta
           <select
@@ -249,10 +229,10 @@ function Review({ data: d, publicData }: { data: History; publicData: boolean })
           />
         </label>
       </div>
-      {month === 0 && (
+      {selectedMonth === undefined && month === 0 && (
         <p>{publicData ? "Selecciona otro mes para consultar sus saldos por cuenta." : "Selecciona un mes para consultar sus saldos por cuenta."}</p>
       )}
-      {balanceMonth > 0 && (
+      {selectedMonth === undefined && balanceMonth > 0 && (
         <>
           <h2>Saldos de {months[balanceMonth - 1].toLowerCase()} · COP</h2>
           <div className="hub-table">
