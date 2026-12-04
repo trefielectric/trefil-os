@@ -3,7 +3,7 @@
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { CashHistory } from "./cash-history";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
-import { getSupabaseClient } from "@/lib/supabase/client";
+import { getSupabaseClient, publicRpc } from "@/lib/supabase/client";
 
 const uploadsPath = "/cargas/";
 const inventoryPath = "/inventario-central/documentos/";
@@ -50,6 +50,8 @@ type Upload = {
   source: string;
   downloadable: boolean;
 };
+type CashFile = Pick<Upload, "id" | "filename" | "bytes">;
+type DownloadedFile = { filename: string; content: string };
 
 async function rpc<T>(
   name: string,
@@ -72,6 +74,7 @@ function useData<T>(
   name: string,
   params: Record<string, unknown>,
   enabled = true,
+  load = rpc<T>,
 ) {
   const key = JSON.stringify(params);
   const [version, setVersion] = useState(0);
@@ -82,7 +85,7 @@ function useData<T>(
   useEffect(() => {
     let current = true;
     if (enabled) {
-      rpc<T>(name, JSON.parse(key)).then((data) => {
+      load(name, JSON.parse(key)).then((data) => {
         if (current) setResult({ request, data });
       }, (reason: Error) => {
         if (current) setResult({ request, error: reason.message });
@@ -91,7 +94,7 @@ function useData<T>(
     return () => {
       current = false;
     };
-  }, [name, key, enabled, request]);
+  }, [name, key, enabled, request, load]);
   return {
     data: result?.request === request ? result.data : undefined,
     error: result?.request === request ? result.error : undefined,
@@ -166,6 +169,73 @@ function Failure({ message, retry }: { message: string; retry: () => void }) {
   );
 }
 
+function saveFile(file: DownloadedFile) {
+  const bytes = Uint8Array.from(atob(file.content), (ch) => ch.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+function PublicCashFiles() {
+  const files = useData<CashFile[] | null>("cash_history_public_files", {}, true, publicRpc<CashFile[] | null>);
+  const [downloading, setDownloading] = useState("");
+  const [error, setError] = useState("");
+
+  async function download(id: string) {
+    setError("");
+    setDownloading(id);
+    try {
+      const file = await publicRpc<DownloadedFile | null>("cash_history_public_file", { p_id: id });
+      if (!file) throw new Error("El archivo ya no está disponible.");
+      saveFile(file);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "No se pudo descargar el archivo.");
+    } finally {
+      setDownloading("");
+    }
+  }
+
+  return (
+    <section id="archivos-caja">
+      <h2>Archivos originales de Caja</h2>
+      {error && <p role="alert">{error}</p>}
+      {files.error ? (
+        <Failure message={files.error} retry={files.reload} />
+      ) : files.data === undefined ? (
+        <p role="status">Consultando los archivos Excel…</p>
+      ) : files.data?.length ? (
+        <div className="hub-table">
+          <table>
+            <caption>{files.data.length} archivos Excel disponibles</caption>
+            <thead>
+              <tr><th scope="col">Archivo</th><th scope="col">Tamaño</th><th scope="col">Descarga</th></tr>
+            </thead>
+            <tbody>
+              {files.data.map((file) => (
+                <tr key={file.id}>
+                  <td>{file.filename}</td>
+                  <td>{file.bytes === null ? "—" : `${Math.ceil(file.bytes / 1024).toLocaleString("es-CO")} KB`}</td>
+                  <td><button
+                    type="button"
+                    aria-label={`Descargar ${file.filename}`}
+                    disabled={Boolean(downloading)}
+                    onClick={() => void download(file.id)}
+                  >{downloading === file.id ? "Descargando…" : "Descargar"}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>No hay archivos Excel publicados.</p>
+      )}
+    </section>
+  );
+}
+
 export function ChatUploads() {
   const guest = useContext(PublicWorkspace);
   const [page, setPage] = useState(1);
@@ -228,22 +298,11 @@ export function ChatUploads() {
     setDownloadError("");
     setDownloading(id);
     try {
-      const file = await rpc<{ filename: string; content: string }>(
+      const file = await rpc<DownloadedFile>(
         "chat_uploads",
         { p_id: id, p_offset: 0 },
       );
-      const bytes = Uint8Array.from(
-        atob(file.content),
-        (ch) => ch.charCodeAt(0),
-      );
-      const url = URL.createObjectURL(
-        new Blob([bytes], { type: "application/octet-stream" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = file.filename;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      saveFile(file);
     } catch (e) {
       setDownloadError(
         e instanceof Error ? e.message : "No se pudo descargar el archivo.",
@@ -256,14 +315,9 @@ export function ChatUploads() {
     <Frame title="Bandeja de cargas" section="files">
       {guest ? (
         <>
-          <section id="caja-historica">
-            <h2>Histórico de Caja de prueba</h2>
-            <p>No hay movimientos ni saldos históricos en la vista pública.</p>
-          </section>
-          <section>
-            <h2>Archivos de prueba</h2>
-            <p>La bandeja de cargas de prueba está vacía.</p>
-          </section>
+          <div className="hub-actions"><a href="#archivos-caja">Ver Excel originales</a></div>
+          <CashHistory expanded publicData />
+          <PublicCashFiles />
         </>
       ) : (
         <>

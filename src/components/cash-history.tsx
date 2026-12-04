@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { getSupabaseClient } from "@/lib/supabase/client";
+import { getSupabaseClient, publicRpc } from "@/lib/supabase/client";
 
 type Row = [
   number,
@@ -41,6 +41,20 @@ const money = (n: number | null) =>
         maximumFractionDigits: 3,
       }).format(n);
 const filename = "CorteCaja202611.json";
+function validateHistory(data: History | null): History {
+  if (!data) throw Error("El histórico de Caja no está disponible.");
+  if (
+    data.version !== 1 ||
+    !Array.isArray(data.accounts) ||
+    !data.names ||
+    !Array.isArray(data.rows) ||
+    data.reports?.length !== months.length ||
+    data.tot?.length !== months.length ||
+    !data.rows.every((row) => Array.isArray(row) && row.length === 15)
+  ) throw Error("El corte no tiene el formato esperado.");
+  return data;
+}
+
 async function loadHistory() {
   const client = getSupabaseClient();
   if (!client) throw Error("Sin conexión institucional.");
@@ -69,16 +83,8 @@ async function loadHistory() {
           Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)),
         ),
       );
-      if (
-        file.filename !== filename ||
-        data.version !== 1 ||
-        !Array.isArray(data.rows) ||
-        data.reports?.length !== 11 ||
-        data.tot?.length !== 11 ||
-        !data.rows.every((r) => Array.isArray(r) && r.length === 15)
-      )
-        throw Error("El corte no tiene el formato esperado.");
-      return data;
+      if (file.filename !== filename) throw Error("El corte no tiene el formato esperado.");
+      return validateHistory(data);
     }
     offset += page.files.length;
     if (!page.files.length || offset >= page.total)
@@ -87,10 +93,11 @@ async function loadHistory() {
       );
   }
 }
-export function CashHistory({ expanded = false }: { expanded?: boolean }) {
+export function CashHistory({ expanded = false, publicData = false }: { expanded?: boolean; publicData?: boolean }) {
   const [open, setOpen] = useState(expanded),
     [data, setData] = useState<History>(),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (location.hash === "#caja-historica") setOpen(true);
   }, []);
@@ -98,7 +105,10 @@ export function CashHistory({ expanded = false }: { expanded?: boolean }) {
     if (!open) return;
     let live = true;
     setError("");
-    loadHistory()
+    const request = publicData
+      ? publicRpc<History | null>("cash_history_public_202611").then(validateHistory)
+      : loadHistory();
+    request
       .then((d) => {
         if (live) setData(d);
       })
@@ -108,7 +118,7 @@ export function CashHistory({ expanded = false }: { expanded?: boolean }) {
     return () => {
       live = false;
     };
-  }, [open]);
+  }, [open, publicData, attempt]);
   return (
     <section
       id="caja-historica"
@@ -128,15 +138,19 @@ export function CashHistory({ expanded = false }: { expanded?: boolean }) {
       </div>
       {open &&
         (data ? (
-          <Review data={data} />
+          <Review data={data} initialMonth={publicData ? 0 : months.length} />
+        ) : error ? (
+          <p role="alert">{error}{publicData && (
+            <> <button onClick={() => setAttempt((value) => value + 1)}>Reintentar</button></>
+          )}</p>
         ) : (
-          <p role="status">{error || "Consultando el archivo privado…"}</p>
+          <p role="status">{publicData ? "Consultando el histórico de Caja…" : "Consultando el archivo privado…"}</p>
         ))}
     </section>
   );
 }
-function Review({ data: d }: { data: History }) {
-  const [month, M] = useState(11),
+function Review({ data: d, initialMonth }: { data: History; initialMonth: number }) {
+  const [month, M] = useState(initialMonth),
     [account, A] = useState(""),
     [status, S] = useState(""),
     [search, Q] = useState(""),
@@ -231,6 +245,7 @@ function Review({ data: d }: { data: History }) {
           />
         </label>
       </div>
+      {month === 0 && <p>Selecciona un mes para consultar sus saldos por cuenta.</p>}
       {month > 0 && (
         <>
           <h2>Saldos de {months[month - 1].toLowerCase()} · COP</h2>

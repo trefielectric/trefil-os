@@ -39,6 +39,21 @@ export function getSupabaseClient(): SupabaseClient | null {
   return browserClient;
 }
 
+export async function publicRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const configuration = publicSupabaseConfiguration();
+  if (!configuration.configured) throw new Error('La consulta pública no está disponible.');
+
+  const response = await fetch(`${configuration.url}/rest/v1/rpc/${name}`, {
+    method: 'POST',
+    headers: { apikey: configuration.publishableKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify(args),
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('No se pudo completar la consulta pública. Intenta de nuevo.');
+  return response.json() as Promise<T>;
+}
+
 export async function readWorkforcePreview(): Promise<boolean> {
   const configuration = publicSupabaseConfiguration();
   if (!configuration.configured) return true;
