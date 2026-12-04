@@ -24,7 +24,8 @@ type History = {
   accounts: string[];
   names: Record<string, string>;
   rows: Row[];
-  tot: number[][];
+  tot: (number | null)[][];
+  pending?: Record<string, Record<string, string>>;
   reports: (number | null)[][];
 };
 const months =
@@ -158,11 +159,15 @@ function Review({ data: d }: { data: History }) {
         comparar los libros con los informes. No modifica saldos, facturas ni
         movimientos manuales.
       </p>
+      {(month === 0 || month === 11) && (
+        <p>
+          Noviembre se consulta con los libros de Caja. No se elaboró informe
+          final para ese mes.
+        </p>
+      )}
       <p>
-        Falta el informe final de noviembre. Ventas / Nequi está vacío ese mes.
-        Verifica su saldo y los extractos antes de abrir diciembre. Los archivos
-        de Bancolombia y Mastershop están separados en CorteSoportes.csv para
-        evitar duplicar ingresos.
+        Los archivos de Bancolombia y Mastershop están separados en
+        CorteSoportes.csv para evitar duplicar ingresos.
       </p>
       <div className="hub-filters">
         <label>
@@ -235,8 +240,8 @@ function Review({ data: d }: { data: History }) {
                 <tr>
                   <th>Cuenta</th>
                   <th>Saldo del libro</th>
-                  <th>Disponible en informe</th>
-                  <th>Libro menos disponible</th>
+                  {month !== 11 && <th>Disponible en informe</th>}
+                  {month !== 11 && <th>Libro menos disponible</th>}
                 </tr>
               </thead>
               <tbody>
@@ -246,32 +251,54 @@ function Review({ data: d }: { data: History }) {
                   return account && account !== a ? null : (
                     <tr key={a}>
                       <td>{a}</td>
-                      <td>
-                        {money(b)}{" "}
-                        {month === 11 && a === "Ventas / Nequi"
-                          ? "· Sin registros"
-                          : ""}
-                      </td>
-                      <td>{money(t)}</td>
-                      <td>{t == null ? "—" : money(b - t)}</td>
+                      <td>{d.pending?.[month]?.[a] ?? money(b)}</td>
+                      {month !== 11 && (
+                        <>
+                          <td>{money(t)}</td>
+                          <td>{t == null || b == null ? "—" : money(b - t)}</td>
+                        </>
+                      )}
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <p>
-            El informe puede excluir saldos negativos o cuentas. La diferencia
-            requiere revisión antes de cualquier ajuste.
-          </p>
+          {month === 11 ? (
+            <p>
+              <strong>
+                Saldo parcial de Caja administrativa ·{" "}
+                {money(
+                  d.tot[10]
+                    .slice(1)
+                    .reduce<number>(
+                      (sum, b, i) =>
+                        d.accounts[i] === "Ventas / Nequi"
+                          ? sum
+                          : sum + (b ?? 0),
+                      0,
+                    ),
+                )}
+              </strong>
+              . Excluye Ventas / Nequi. Su saldo se incorporará cuando se
+              adjunte y revise la información.
+            </p>
+          ) : (
+            <p>
+              El informe puede excluir saldos negativos o cuentas. La diferencia
+              requiere revisión antes de cualquier ajuste.
+            </p>
+          )}
         </>
       )}
       <h2>{rows.length.toLocaleString("es-CO")} referencias</h2>
-      <p>
-        El cruce compara fecha e importe en la misma cuenta y celda. Una
-        coincidencia no acredita el pago. Las filas sin fecha válida o fuera del
-        período se conservan para revisión.
-      </p>
+      {month !== 11 && (
+        <p>
+          El cruce compara fecha e importe en la misma cuenta y celda. Una
+          coincidencia no acredita el pago. Las filas sin fecha válida o fuera
+          del período se conservan para revisión.
+        </p>
+      )}
       <div className="hub-table">
         <table>
           <thead>
@@ -279,7 +306,7 @@ function Review({ data: d }: { data: History }) {
               <th>Fecha y cuenta</th>
               <th>Movimiento</th>
               <th>Libro</th>
-              <th>Informe</th>
+              {month !== 11 && <th>Informe</th>}
               <th>Revisión y origen</th>
             </tr>
           </thead>
@@ -299,13 +326,15 @@ function Review({ data: d }: { data: History }) {
                   {r[7]}
                 </td>
                 <td>{money(r[4])}</td>
-                <td>
-                  {money(r[12])}
-                  <br />
-                  {r[13]}
-                  <br />
-                  {r[10]} {r[11]}
-                </td>
+                {month !== 11 && (
+                  <td>
+                    {r[0] === 11 ? "No aplica" : money(r[12])}
+                    <br />
+                    {r[13]}
+                    <br />
+                    {r[10]} {r[11]}
+                  </td>
+                )}
                 <td>
                   <strong>{r[14]}</strong>
                   <br />
