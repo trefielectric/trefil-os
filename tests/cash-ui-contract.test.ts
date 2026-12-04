@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CashView, MovementEvidenceModal } from '../src/components/cash-view';
@@ -12,6 +13,14 @@ const noMutation=()=>{throw new Error('Rendering a view must never write records
 const noNotification=()=>{throw new Error('Rendering a view must never announce a completed operation');};
 const props=(state:State)=>({state,actor:state.members[0],location:'all',mutate:noMutation,notify:noNotification});
 const proof=(name:string,type:string):Support=>({name,type,size:1,dataUrl:`data:${type};base64,AA==`});
+
+test('the public Cash workspace keeps operational tabs and opens the documentary history separately',()=>{
+  const source=readFileSync(new URL('../src/components/finance-app.tsx',import.meta.url),'utf8');
+  const operational=source.indexOf("{view==='accounts'&&<CashModule ");
+  const historical=source.indexOf("{historicalView==='accounts'&&<details ");
+  assert.ok(operational>=0&&historical>operational);
+  assert.ok(source.slice(historical).includes('{cashHistoryOpen&&historicalWorkspace}'));
+});
 
 function walletOperation():State {
   let state=createEmptyState();const actor=state.members[0];
