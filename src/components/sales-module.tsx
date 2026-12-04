@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Badge, Empty, Field, Modal } from './ui';
 import { SharePointCustomers } from './sharepoint-customers';
-import { InvoiceHistory } from "./invoice-history";
+
 import { SalesReceipts } from './sales-receipts';
 import { usePlantPrices } from './sales-plant-prices';
 import type { ViewProps } from './view-helpers';
@@ -12,6 +12,7 @@ import type { Support } from '@/lib/finance';
 import { formatCOP, todayBogota } from '@/lib/finance';
 import { BadgeDollarSign, Boxes, BriefcaseBusiness, CheckCircle2, ClipboardCheck, FileText, HandCoins, Package, PackageCheck, Plus, ReceiptText, RefreshCcw, Search, ShieldCheck, ShoppingCart, Trash2, Truck, UsersRound, X } from 'lucide-react';
 
+const InvoiceHistory = lazy(() => import('./invoice-history').then(({InvoiceHistory}) => ({default: InvoiceHistory})));
 type Tab='summary'|'products'|'orders'|'invoices'|'receipts'|'quotes'|'external'|'warranties'|'lots'|'prices'|'closure'|'commissions'|'customers'|'inventory';
 type Mode='product'|'customer'|'seller'|'price'|'quote'|'order'|'dispatch'|'return'|'week'|'payment'|'apply'|'warranty'|'decision'|null;
 type DraftSalesLine=Omit<SalesLine,'id'>&{key:string};
@@ -55,7 +56,7 @@ export function SalesModule(props:ViewProps){
     {tab==='summary'&&<Summary dashboard={dashboard} module={module} onOpen={setTab}/>} 
     {tab==='products'&&<Products props={props} module={module} onOpen={open}/>}
     {tab==='orders'&&<Orders props={props} module={module} onOpen={open}/>} 
-    {tab==='invoices'&&<><InvoiceHistory/><Invoices props={props} module={module}/></>}
+    {tab==='invoices'&&<><Suspense fallback={<p>Abriendo facturas…</p>}><InvoiceHistory/></Suspense><Invoices props={props} module={module}/></>}
     {tab==='receipts'&&<SalesReceipts props={props}/>}
     {tab==='quotes'&&<Quotes props={props} module={module} onOpen={open}/>} 
     {tab==='external'&&<External props={props} module={module} onOpen={open}/>} 
