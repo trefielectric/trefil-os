@@ -138,7 +138,7 @@ export function CashHistory({ expanded = false, publicData = false }: { expanded
       </div>
       {open &&
         (data ? (
-          <Review data={data} initialMonth={publicData ? 0 : months.length} />
+          <Review data={data} publicData={publicData} />
         ) : error ? (
           <p role="alert">{error}{publicData && (
             <> <button onClick={() => setAttempt((value) => value + 1)}>Reintentar</button></>
@@ -149,8 +149,8 @@ export function CashHistory({ expanded = false, publicData = false }: { expanded
     </section>
   );
 }
-function Review({ data: d, initialMonth }: { data: History; initialMonth: number }) {
-  const [month, M] = useState(initialMonth),
+function Review({ data: d, publicData }: { data: History; publicData: boolean }) {
+  const [month, M] = useState(publicData ? 0 : months.length),
     [account, A] = useState(""),
     [status, S] = useState(""),
     [search, Q] = useState(""),
@@ -165,6 +165,10 @@ function Review({ data: d, initialMonth }: { data: History; initialMonth: number
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   );
+  const balanceMonth = month || (publicData ? months.length : 0);
+  const novemberBalances = balanceMonth === months.length;
+  const movementsWithAmount = rows.filter((row) => row[4] !== null).length;
+  const referencesWithoutAmount = rows.length - movementsWithAmount;
   const size = 40;
   return (
     <>
@@ -245,29 +249,31 @@ function Review({ data: d, initialMonth }: { data: History; initialMonth: number
           />
         </label>
       </div>
-      {month === 0 && <p>Selecciona un mes para consultar sus saldos por cuenta.</p>}
-      {month > 0 && (
+      {month === 0 && (
+        <p>{publicData ? "Selecciona otro mes para consultar sus saldos por cuenta." : "Selecciona un mes para consultar sus saldos por cuenta."}</p>
+      )}
+      {balanceMonth > 0 && (
         <>
-          <h2>Saldos de {months[month - 1].toLowerCase()} · COP</h2>
+          <h2>Saldos de {months[balanceMonth - 1].toLowerCase()} · COP</h2>
           <div className="hub-table">
             <table>
               <thead>
                 <tr>
                   <th>Cuenta</th>
                   <th>Saldo del libro</th>
-                  {month !== 11 && <th>Disponible en informe</th>}
-                  {month !== 11 && <th>Libro menos disponible</th>}
+                  {!novemberBalances && <th>Disponible en informe</th>}
+                  {!novemberBalances && <th>Libro menos disponible</th>}
                 </tr>
               </thead>
               <tbody>
                 {d.accounts.map((a, i) => {
-                  const b = d.tot[month - 1][i + 1],
-                    t = d.reports[month - 1][i];
+                  const b = d.tot[balanceMonth - 1][i + 1],
+                    t = d.reports[balanceMonth - 1][i];
                   return account && account !== a ? null : (
                     <tr key={a}>
                       <td>{a}</td>
-                      <td>{d.pending?.[month]?.[a] ?? money(b)}</td>
-                      {month !== 11 && (
+                      <td>{d.pending?.[balanceMonth]?.[a] ?? money(b)}</td>
+                      {!novemberBalances && (
                         <>
                           <td>{money(t)}</td>
                           <td>{t == null || b == null ? "—" : money(b - t)}</td>
@@ -279,12 +285,12 @@ function Review({ data: d, initialMonth }: { data: History; initialMonth: number
               </tbody>
             </table>
           </div>
-          {month === 11 ? (
+          {novemberBalances ? (
             <p>
               <strong>
                 Saldo parcial de Caja administrativa ·{" "}
                 {money(
-                  d.tot[10]
+                  d.tot[balanceMonth - 1]
                     .slice(1)
                     .reduce<number>(
                       (sum, b, i) =>
@@ -307,6 +313,14 @@ function Review({ data: d, initialMonth }: { data: History; initialMonth: number
         </>
       )}
       <h2>{rows.length.toLocaleString("es-CO")} referencias</h2>
+      {publicData && (
+        <p>
+          {movementsWithAmount.toLocaleString("es-CO")} movimientos con importe
+          {referencesWithoutAmount > 0 && <>
+            {" · "}{referencesWithoutAmount.toLocaleString("es-CO")} {referencesWithoutAmount === 1 ? "referencia sin importe" : "referencias sin importe"}
+          </>}
+        </p>
+      )}
       {month !== 11 && (
         <p>
           El cruce compara fecha e importe en la misma cuenta y celda. Una

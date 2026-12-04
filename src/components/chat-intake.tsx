@@ -236,6 +236,19 @@ function PublicCashFiles() {
   );
 }
 
+export function PublicCashArchive() {
+  return (
+    <>
+      <nav className="hub-actions" aria-label="Histórico de Caja">
+        <a href="#caja-historica">Movimientos y saldos</a>
+        <a href="#archivos-caja">Ver Excel originales</a>
+      </nav>
+      <CashHistory expanded publicData />
+      <PublicCashFiles />
+    </>
+  );
+}
+
 export function ChatUploads() {
   const guest = useContext(PublicWorkspace);
   const [page, setPage] = useState(1);
@@ -314,11 +327,7 @@ export function ChatUploads() {
   return (
     <Frame title="Bandeja de cargas" section="files">
       {guest ? (
-        <>
-          <div className="hub-actions"><a href="#archivos-caja">Ver Excel originales</a></div>
-          <CashHistory expanded publicData />
-          <PublicCashFiles />
-        </>
+        <PublicCashArchive />
       ) : (
         <>
           <CashHistory />
