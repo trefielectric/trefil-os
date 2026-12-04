@@ -87,8 +87,8 @@ async function loadHistory() {
       );
   }
 }
-export function CashHistory() {
-  const [open, setOpen] = useState(false),
+export function CashHistory({ expanded = false }: { expanded?: boolean }) {
+  const [open, setOpen] = useState(expanded),
     [data, setData] = useState<History>(),
     [error, setError] = useState("");
   useEffect(() => {

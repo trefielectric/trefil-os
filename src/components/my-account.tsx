@@ -23,6 +23,31 @@ export function MyAccount({
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [publicAccess, setPublicAccess] = useState(account.preview_enabled);
+  const [delegates, setDelegates] = useState<
+    { id: string; name: string }[] | null
+  >(null);
+  async function manageDelegates(revoke: string | null = null) {
+    const client = getSupabaseClient();
+    if (!client || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { data, error } = await client.rpc("creator_delegates", {
+        p_revoke: revoke,
+      });
+      if (error || !Array.isArray(data)) throw Error();
+      setDelegates(data);
+      if (revoke)
+        setNotice("Delegación retirada. La persona conserva su rol de Equipo.");
+    } catch {
+      setError(
+        "Solo el titular puede administrar las delegaciones. Comprueba también que tu jornada esté abierta.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function changePublicAccess() {
     const client = getSupabaseClient();
     if (!client || busy) return;
@@ -88,7 +113,7 @@ export function MyAccount({
           <strong>{account.name}</strong>
           <p>
             {role}
-            {account.creator ? " · Creador de la plataforma" : ""}
+            {account.creator ? " · Acceso de Creador" : ""}
           </p>
         </div>
         <button
@@ -118,6 +143,44 @@ export function MyAccount({
             {publicAccess ? "Cerrar vista pública" : "Abrir vista pública"}
           </button>
         </div>
+      )}
+      {account.creator && (
+        <section className="jrn-row">
+          <strong>Delegaciones de Creador</strong>
+          <p>
+            El titular puede retirar el acceso de Creador. Los permisos de
+            Equipo se administran por separado.
+          </p>
+          <button
+            className="button button-secondary"
+            disabled={busy}
+            onClick={() => manageDelegates()}
+          >
+            Administrar delegaciones
+          </button>
+          {delegates?.length === 0 && <p>Sin delegaciones activas.</p>}
+          {delegates?.map((person) => (
+            <p key={person.id}>
+              {person.name}{" "}
+              <button
+                className="button button-secondary"
+                disabled={busy}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "¿Retirar la delegación de Creador de " +
+                        person.name +
+                        "?",
+                    )
+                  )
+                    void manageDelegates(person.id);
+                }}
+              >
+                Retirar delegación
+              </button>
+            </p>
+          ))}
+        </section>
       )}
       <details>
         <summary>Cambiar mi contraseña</summary>
