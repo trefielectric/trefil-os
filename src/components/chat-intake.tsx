@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useContext, useEffect, useState } from "react";
+import { CashHistory } from "./cash-history";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
@@ -258,6 +259,7 @@ export function ChatUploads() {
     <Frame title="Bandeja de cargas" section="files">
       {guest ? <Login url={uploads} /> : (
         <>
+          <CashHistory />
           <div className="hub-filters">
             <p>
               Consulta los archivos recibidos y los inventarios que ya se
