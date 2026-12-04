@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { CalendarClock } from "lucide-react";
 import { getSupabaseClient, readWorkforcePreview } from "@/lib/supabase/client";
 import { jornadaRpc } from "@/lib/jornada";
+import { PayrollAccessProvider } from "@/lib/payroll/access";
 import { Brand } from "./brand";
 import { PublicShift, PublicPlant, TeamPage } from "./public-workspace";
 import { JornadaPermissions, PublicWorkspace } from "@/lib/jornada-permissions";
@@ -37,6 +38,7 @@ function SessionGate({
 }) {
   const personal = path === "/usuario";
   const institutional = path === "/acceso";
+  const privatePayroll = path === "/nomina";
   const beforePlan = ["/cargas", "/facturas", "/inventario-central/documentos"].includes(path);
   const [institutionalEntry, setInstitutionalEntry] = useState(false);
   const [activation, setActivation] = useState(false);
@@ -57,7 +59,7 @@ function SessionGate({
     if (invitation) setActivation(true);
     if (institutional && (
       search.get("ingresar") === "1" || search.get("equipo") === "1" ||
-      search.get("recuperacion") === "1" || search.has("code") || fragment.has("access_token")
+      search.get("recuperacion") === "1" || search.get("nomina") === "1" || search.has("code") || fragment.has("access_token")
     )) setInstitutionalEntry(true);
 
     const client = getSupabaseClient();
@@ -151,7 +153,7 @@ function SessionGate({
   if (institutional && (institutionalEntry || publicEnabled === false || phase === "plan" || phase === "ready")) return children;
   if (activation) return <WorkforceApp entryOnly />;
   if (path === "/equipo" && (publicEnabled === false || phase === "plan" || phase === "ready")) return <TeamPage />;
-  if (publicEnabled === true && phase !== "ready" && !(phase === "plan" && (personal || beforePlan))) {
+  if (!privatePayroll && publicEnabled === true && phase !== "ready" && !(phase === "plan" && (personal || beforePlan))) {
     return (
       <PublicWorkspace.Provider value={true}>
         {institutional ? (
@@ -207,7 +209,7 @@ function SessionGate({
         <CalendarClock size={17} />
         Mi jornada{unread > 0 ? " · " + unread + " alertas" : ""}
       </a>
-      {children}
+      <PayrollAccessProvider>{children}</PayrollAccessProvider>
     </JornadaPermissions.Provider>
   );
 }

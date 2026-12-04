@@ -78,6 +78,103 @@ async function submit(db: PGlite, key: string, entries = lines(), kind = 'income
   return result.rows[0].id;
 }
 
+test('Payroll: a frozen approval and two Caja destinations settle one net wage', async () => {
+  const db = await setup();
+  try {
+    const person = '70000000-0000-4000-8000-000000000001';
+    const monthlyPerson = '70000000-0000-4000-8000-000000000002';
+    const support1 = '71000000-0000-4000-8000-000000000001';
+    const support2 = '71000000-0000-4000-8000-000000000002';
+    const org = ids.org;
+    await db.exec(`
+      insert into private.payroll_employees(id,organization_id,full_name,document_type,document_number,department,job_title,hired_on,contract_type,created_by)
+      values ('${person}','${org}','Persona de prueba','CC','000001234','Operaciones','Operario','2026-01-01','Indefinido','${ids.owner}'),
+        ('${monthlyPerson}','${org}','Persona con nómina mensual','CC','000008765','Operaciones','Inspector','2026-01-01','Indefinido','${ids.owner}');
+      insert into private.payroll_salaries(organization_id,employee_id,effective_on,monthly_salary,monthly_hours,weekly_hours,transport_eligible,lunch_cost,status,created_by,approved_by,periodicity)
+      values ('${org}','${person}','2026-01-01',2100000,210,42,true,7000,'approved','${ids.owner}','${ids.approver}','semimonthly'),
+        ('${org}','${monthlyPerson}','2026-01-01',3100000,210,42,false,0,'approved','${ids.owner}','${ids.approver}','monthly');
+      insert into private.payroll_rules(organization_id,effective_on,source,minimum_salary,transport_allowance,health_employee_rate,pension_employee_rate,
+        health_employer_rate,pension_employer_rate,arl_rate,compensation_rate,parafiscal_rate,bonus_rate,severance_rate,severance_interest_rate,vacation_rate,overtime_rates,created_by)
+      values ('${org}','2026-01-01','Parámetros ficticios',1500000,249096,4,4,0,12,0,0,0,0,0,0,0,'{"Extra diurna":125}','${ids.owner}');
+      insert into private.payroll_daily(organization_id,employee_id,work_date,present,lunch,created_by,updated_by)
+      values ('${org}','${person}','2026-10-19',true,true,'${ids.owner}','${ids.owner}');
+      insert into private.payroll_events(organization_id,employee_id,kind,start_on,end_on,units,concept,amount,status,support,created_by,decided_by)
+      values ('${org}','${person}','overtime','2026-10-19','2026-10-19',2,'Extra diurna',null,'approved',null,'${ids.owner}','${ids.approver}'),
+        ('${org}','${person}','fondetrefil','2026-10-20','2026-10-20',null,'Descuento del fondo',155000,'approved','REF-NOM','${ids.owner}','${ids.approver}');
+      insert into public.attachments(id,organization_id,location_id,object_path,name,mime_type,size_bytes,sha256,uploaded_by)
+      values ('${support1}','${org}','${ids.location}','${org}/${ids.location}/${support1}/transferencia.pdf','Transferencia.pdf','application/pdf',100,repeat('a',64),'${ids.owner}'),
+        ('${support2}','${org}','${ids.location}','${org}/${ids.location}/${support2}/transferencia.pdf','Transferencia.pdf','application/pdf',100,repeat('b',64),'${ids.owner}');
+    `);
+    const command = async (name: string, action: string, payload: object) =>
+      (await db.query<{ id: string }>(`select public.${name}($1,$2,$3) id`, [org, action, JSON.stringify(payload)])).rows[0].id;
+    const periodRead = async () =>
+      (await db.query<{ snapshot: {
+        periods: { id: string; status: string; pending_events: number }[];
+        lines: {
+          id: string; period_id: string; employee_id: string; earnings: string; net_pay: string; net_before_fund: string;
+          lunch_cost: string; fund_deductions: string;
+        }[];
+        payments: { reversed: boolean }[];
+      } }>('select public.payroll_periods($1) snapshot', [org])).rows[0].snapshot;
+
+    await asUser(db, ids.owner, 'authenticated', 'aal1');
+    await assert.rejects(periodRead(), /no tiene acceso/);
+    await asUser(db, ids.owner);
+    const period = await command('payroll_period_command', 'create', { starts_on: '2026-10-16', ends_on: '2026-10-31' });
+    await assert.rejects(command('payroll_period_command', 'create', { starts_on: '2026-10-15', ends_on: '2026-10-22' }), /se cruza/);
+    await command('payroll_period_command', 'calculate', { period_id: period });
+    assert.equal((await periodRead()).periods[0].status, 'calculated');
+    await assert.rejects(command('payroll_period_command', 'approve', { period_id: period }), /otra persona/);
+    await asUser(db, ids.approver);
+    await command('payroll_period_command', 'approve', { period_id: period });
+    const approved = await periodRead();
+    const line = approved.lines[0];
+    assert.deepEqual([line.earnings,line.net_before_fund,line.net_pay,line.fund_deductions,line.lunch_cost],
+      ['1199548.00','1113548.00','958548.00','155000.00','7000.00']);
+    assert.equal(approved.payments.length, 0);
+    await assert.rejects(command('payroll_period_command', 'calculate', { period_id: period }), /aprobada/);
+
+    const wage = {
+      line_id: line.id, destination: 'employee', account_id: ids.bank, counterpart_id: ids.expense,
+      support_id: support1, reference: 'TRANSFER-COL-001', paid_on: '2026-11-01', amount: '958548.00',
+    };
+    const fund = {
+      ...wage, destination: 'fund', counterpart_id: ids.liability, support_id: support2,
+      reference: 'TRANSFER-FUNDO-002', amount: '155000.00',
+    };
+    const wagePayment = await command('payroll_cash_command', 'register', wage);
+    assert.equal(await command('payroll_cash_command', 'register', wage), wagePayment);
+    assert.equal((await periodRead()).periods[0].status, 'partial');
+    await assert.rejects(command('payroll_cash_command', 'register', { ...fund, support_id: support1 }), /comprobante ya está aplicado/);
+    await assert.rejects(command('payroll_cash_command', 'register', { ...fund, amount: '155001.00' }), /excede el saldo/);
+    const fundPayment = await command('payroll_cash_command', 'register', fund);
+    assert.equal((await periodRead()).periods[0].status, 'paid');
+    await assert.rejects(command('payroll_period_command', 'close', { period_id: period }), /requiere conciliar/);
+    await command('payroll_cash_command', 'reconcile', { payment_id: wagePayment, support_id: support1, reason: 'Extracto revisado' });
+    await command('payroll_cash_command', 'reconcile', { payment_id: fundPayment, support_id: support2, reason: 'Extracto revisado' });
+    await command('payroll_period_command', 'close', { period_id: period });
+    assert.equal((await periodRead()).periods[0].status, 'closed');
+    const totals = await db.query<{ debit: string }>(`
+      select sum(e.debit)::text debit from public.transaction_entries e join public.financial_transactions t on t.id=e.transaction_id
+      where t.source='payroll' and e.account_id=$1
+    `, [ids.expense]);
+    assert.equal(totals.rows[0].debit,'958548.00');
+    const cash = await db.query<{ total: string }>(`
+      select sum(e.credit)::text total from public.transaction_entries e join public.financial_transactions t on t.id=e.transaction_id
+      where t.source='payroll' and e.account_id=$1
+    `, [ids.bank]);
+    assert.equal(cash.rows[0].total,'1113548.00');
+    const monthly = await command('payroll_period_command', 'create', {
+      starts_on: '2026-10-01', ends_on: '2026-10-31', periodicity: 'monthly',
+    });
+    await command('payroll_period_command', 'calculate', { period_id: monthly });
+    const monthlyLines = (await periodRead()).lines.filter(row => row.period_id === monthly);
+    assert.deepEqual(monthlyLines.map(row => [row.employee_id,row.earnings]), [[monthlyPerson,'3100000.00']]);
+  } finally {
+    await db.close();
+  }
+});
+
 test('PostgreSQL: RLS, append-only ledger, approval and idempotency invariants', async t => {
   const db = await setup();
   try {
@@ -261,6 +358,64 @@ test('PostgreSQL: RLS, append-only ledger, approval and idempotency invariants',
       assert.deepEqual(functions.rows, []);
       const balance = await db.query('select t.id from public.financial_transactions t left join public.transaction_entries e on e.transaction_id=t.id group by t.id having count(e.id)<2 or sum(e.debit)<>sum(e.credit)');
       assert.deepEqual(balance.rows, []);
+    });
+    await t.test('payroll costs use approved employer figures and a separate organization-wide permission', async () => {
+      await db.exec('reset role');
+      await db.query(`
+        insert into private.payroll_employees (organization_id, full_name, document_type, document_number,
+          department, job_title, hired_on, contract_type, created_by)
+        values ($1,'Colaborador ficticio A','CC','901','Operaciones','Operario','2024-01-01','Laboral',$2),
+          ($1,'Colaborador ficticio B','CC','902','Operaciones','Operario','2024-01-01','Laboral',$2)
+      `, [ids.org, ids.owner]);
+      await db.query(`
+        insert into private.payroll_periods (organization_id, starts_on, ends_on, basis_days, approved_by, approved_at)
+        values ($1,'2025-02-01','2025-02-15',15,$2,now()),($1,'2025-02-16','2025-02-28',15,null,null)
+      `, [ids.org, ids.approver]);
+      await db.query(`
+        with lines as (
+          insert into private.payroll_lines (period_id, organization_id, employee_id, employee_name, document_last_four,
+            department, position, salary_monthly, paid_days, lunch_cost)
+          select p.id,e.organization_id,e.id,e.full_name,right(e.document_number,4),e.department,e.job_title,2000,15,25
+          from private.payroll_periods p join private.payroll_employees e using (organization_id)
+          where p.organization_id=$1 and p.starts_on between '2025-02-01' and '2025-02-28'
+          returning id
+        )
+        insert into private.payroll_items (line_id,category,code,label,amount,employer_cost)
+        select lines.id, item.* from lines cross join (values
+          ('earning','base_salary','Salario básico',1000,0),
+          ('deduction','unpaid_absence','Ausencias no remuneradas',50,0),
+          ('deduction','health_employee','Salud del colaborador',40,0),
+          ('obligation','health','Salud',125,85),
+          ('earning','commission','Comisión individual de prueba',10,0),
+          ('fund','fondetrefil','Fondetrefil',20,0)
+        ) item
+      `, [ids.org]);
+      await db.exec(`insert into public.role_permissions (role_code, permission_code)
+        values ('auditor','payroll.costs'),('treasury','payroll.costs') on conflict do nothing`);
+
+      const report = (org = ids.org) => db.query<{ report: Record<string, string>[] }>(
+        "select public.payroll_costs($1, '2025-02-01', '2025-02-28') as report", [org],
+      );
+      await asUser(db, ids.auditor);
+      const rows = (await report()).rows[0].report;
+      assert.deepEqual(Object.fromEntries(rows.map(row => [row.concept, row.amount])), {
+        'Almuerzo': '50.00', 'Ausencias no remuneradas': '-100.00', 'Comisiones': '20.00',
+        'Salario básico': '2000.00', 'Salud': '170.00',
+      });
+      for (const row of rows) {
+        assert.deepEqual(Object.keys(row).sort(), ['amount', 'concept', 'department', 'period_end', 'period_start', 'position']);
+        assert.equal(row.period_end, '2025-02-15');
+        assert.equal(row.department, 'Operaciones');
+        assert.equal(row.position, 'Operario');
+      }
+      await assert.rejects(db.query('select public.payroll_inputs($1)', [ids.org]), /permiso de Nómina/);
+      await assert.rejects(report(ids.otherOrg), /permiso de Nómina/);
+      await asUser(db, ids.treasury);
+      await assert.rejects(report(), /permiso de Nómina/);
+      await asUser(db, ids.owner, 'authenticated', 'aal1');
+      await assert.rejects(report(), /permiso de Nómina/);
+      await asUser(db, null, 'anon');
+      await assert.rejects(report(), /permission denied/);
     });
   } finally { await db.close(); }
 });

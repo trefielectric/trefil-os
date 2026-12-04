@@ -1,8 +1,9 @@
 'use client';
 import { getDebtCalendar, getRecurringBillBalance, getDebtModuleState } from '@/lib/debts/engine';
 import { JornadaPermissions, PublicWorkspace } from "@/lib/jornada-permissions";
+import { usePayrollAccess } from "@/lib/payroll/access";
 import { useContext, useCallback, useEffect, useRef, useState } from 'react';
-import { Package, LayoutDashboard, ArrowRightLeft, Wallet, Landmark, CheckCheck, ShieldCheck, Bell, Activity, Settings, Search, ChevronDown, ChevronRight, Plus, Download, ArrowUpRight, ArrowDownLeft, ArrowRight, Building2, Menu, X, HardDrive, Check, LockKeyhole, Users, ShoppingCart, Code2, CalendarClock, FileBarChart, Archive } from 'lucide-react';
+import { Package, LayoutDashboard, ArrowRightLeft, Wallet, Landmark, CheckCheck, ShieldCheck, Bell, Activity, Settings, Search, ChevronDown, ChevronRight, Plus, Download, ArrowUpRight, ArrowDownLeft, ArrowRight, Building2, Menu, X, HardDrive, Check, LockKeyhole, Users, ShoppingCart, Code2, CalendarClock, FileBarChart, Archive, Receipt } from 'lucide-react';
 import { createEmptyState, formatCOP, getAccountBalance, getDebtBalance, deriveAlerts, toCents, fromCents, add } from '@/lib/finance';
 import type { State, Actor, Transaction } from '@/lib/finance';
 import { LOCAL_STORAGE_KEY, LOCAL_WRITER_LOCK, initializeLocalStateStorage, decodeDemoState, inspectDemoState, holdDemoWriterLease } from '@/lib/demo-state';
@@ -75,6 +76,7 @@ const viewPermission:Record<View,string> = {
 };
 export function FinanceApp() {
   const capabilities=useContext(JornadaPermissions);
+  const payroll=usePayrollAccess();
   const guest=useContext(PublicWorkspace);
   const uploadsHref=guest?'/cargas/':'/cargas/?ingresar=1';
   const allowed=(id:View)=>guest||!viewPermission[id]||capabilities.includes(viewPermission[id]);
@@ -218,6 +220,7 @@ export function FinanceApp() {
       <Brand/><button className="workspace-switch" onClick={()=>go('settings')}><span className="company-icon"><Building2 size={18}/></span><span><strong>Trefil Electric</strong><small>Espacio empresarial</small></span><ChevronDown size={14}/></button>
       <div className="nav-label">ESPACIO DE TRABAJO</div>
       <a className="nav-item" href="/produccion/"><Package size={18}/><span>Producción</span></a>
+      {(payroll.status==='mfa_required'||(payroll.status==='ready'&&payroll.permissions.includes('payroll.read')))&&<a className="nav-item" href="/nomina/"><Receipt size={18}/><span>Nómina</span></a>}
       <nav aria-label="Navegación principal">{navItems.slice(0,11).filter(item=>allowed(item.id)).map(({id,label,icon:Icon})=><button key={id} onClick={()=>go(id)} className={'nav-item '+(view===id?'active':'')} aria-current={view===id?'page':undefined}><Icon size={18}/><span>{label}</span>{Boolean(counts[id])&&<b>{counts[id]}</b>}</button>)}</nav>
       <div className="nav-label control-label">CONTROL Y GESTIÓN</div><nav aria-label="Control y gestión">{navItems.slice(11).filter(item=>allowed(item.id)).map(({id,label,icon:Icon})=><button key={id} onClick={()=>go(id)} className={'nav-item '+(view===id?'active':'')} aria-current={view===id?'page':undefined}><Icon size={18}/><span>{label}</span>{Boolean(counts[id])&&<b className={id==='alerts'?'alert-count':''}>{counts[id]}</b>}</button>)}<a className="nav-item" href={uploadsHref}><Code2 size={18}/><span>Bandeja de cargas</span></a><a className="nav-item" href="/desarrolladores/"><Code2 size={18}/><span>Desarrolladores</span></a></nav>
       <a className="nav-item" href="/control-administrativo/"><LockKeyhole size={18}/><span>Control Administrativo</span></a>

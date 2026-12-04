@@ -18,6 +18,7 @@ import {
 import { getSupabaseClient } from "@/lib/supabase/client";
 import { PlantFinance } from "./plant-finance";
 import { PlantReport } from "./plant-report";
+import { PayrollCostsReport } from "./payroll-costs-report";
 import { DocumentReview } from "./document-review";
 import { CompanyArchive } from "./company-archive";
 import { PlantSuppliers } from "./plant-suppliers";
@@ -1327,7 +1328,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
                 </a>
               )}
               {current === "panel" && <PlantFinance />}
-              {current === "informes" && <PlantReport />}
+              {current === "informes" && <><PlantReport /><PayrollCostsReport /></>}
               {(current === "servicio" ||
                 (current === "caso" && control && has("control.aprobar"))) && (
                 <PlantSuppliers
