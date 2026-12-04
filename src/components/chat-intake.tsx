@@ -179,8 +179,15 @@ function saveFile(file: DownloadedFile) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export function PublicCashFiles() {
+const cashStatementSourceNames = new Set([
+  "MovimientosTusCuentasBancolombia11Mar2026.xlsx",
+  "Reporte movimientos Mastershop desde el inicio.xlsx",
+  "Faltantes cuentas - banco Juan.xlsx",
+]);
+
+export function PublicCashFiles({ supportOnly = false }: { supportOnly?: boolean }) {
   const files = useData<CashFile[] | null>("cash_history_public_files", {}, true, publicRpc<CashFile[] | null>);
+  const visible = files.data?.filter((file) => !supportOnly || cashStatementSourceNames.has(file.filename));
   const [downloading, setDownloading] = useState("");
   const [error, setError] = useState("");
 
@@ -199,22 +206,22 @@ export function PublicCashFiles() {
   }
 
   return (
-    <section id="archivos-caja">
-      <h2>Archivos originales de Caja</h2>
+    <section id={supportOnly ? "soportes-caja" : "archivos-caja"}>
+      <h2>{supportOnly ? "Soportes de extractos y conciliación" : "Archivos originales de Caja"}</h2>
       {error && <p role="alert">{error}</p>}
       {files.error ? (
         <Failure message={files.error} retry={files.reload} />
       ) : files.data === undefined ? (
         <p role="status">Consultando los archivos Excel…</p>
-      ) : files.data?.length ? (
+      ) : visible?.length ? (
         <div className="hub-table">
           <table>
-            <caption>{files.data.length} archivos Excel disponibles</caption>
+            <caption>{visible.length} {supportOnly ? "soportes Excel disponibles" : "archivos Excel disponibles"}</caption>
             <thead>
               <tr><th scope="col">Archivo</th><th scope="col">Tamaño</th><th scope="col">Descarga</th></tr>
             </thead>
             <tbody>
-              {files.data.map((file) => (
+              {visible.map((file) => (
                 <tr key={file.id}>
                   <td>{file.filename}</td>
                   <td>{file.bytes === null ? "—" : `${Math.ceil(file.bytes / 1024).toLocaleString("es-CO")} KB`}</td>

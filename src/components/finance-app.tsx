@@ -99,8 +99,7 @@ export function FinanceApp() {
   const view=allowed(requestedView)?requestedView:(navItems.find(item=>allowed(item.id)&&item.id!=='alegra')?.id??'team');
   const historicalView=guest&&(view==='overview'||view==='transactions'||view==='accounts'||view==='reports')?view:null;
   const publicCashDashboard=historicalView!==null&&historicalView!=='accounts';
-  const [cashHistoryOpen,setCashHistoryOpen]=useState(false);
-  const shouldLoadHistoricalCash=publicCashDashboard||(historicalView==='accounts'&&cashHistoryOpen);
+  const shouldLoadHistoricalCash=historicalView!==null;
   const [historicalCash,setHistoricalCash]=useState<HistoricalCashResult|null>(null);
   const [historicalMonth,setHistoricalMonth]=useState<number>(HISTORICAL_CASH_MONTHS.length);
   const [allHistoricalMovements,setAllHistoricalMovements]=useState(false);
@@ -288,11 +287,18 @@ export function FinanceApp() {
         {view==='overview'&&!guest&&<Overview {...props} period={period} go={go} onDetail={setDetail}/>}
         {view==='transactions'&&!guest&&<TransactionsView {...props} period={period} search={search} onSearch={setSearch} onDetail={setDetail} onCreate={()=>openCash('operations')}/>}
         {view==='accounts'&&!guest&&<div className="hub" style={{minHeight:0,maxWidth:'100%',padding:'0 18px'}}><CashHistory expanded/><h2>Operación manual de este navegador</h2><p>Los registros locales se muestran aparte del histórico compartido.</p></div>}
-        {view==='accounts'&&<CashModule {...props} tab={cashTab} onTabChange={openCash}/>}
-        {historicalView==='accounts'&&<details className="panel" style={{padding:18,marginTop:16}} open={cashHistoryOpen} onToggle={event=>setCashHistoryOpen(event.currentTarget.open)}>
-          <summary><strong>Histórico documentado de Caja</strong></summary>
-          {cashHistoryOpen&&historicalWorkspace}
-        </details>}
+        {view==='accounts'&&<CashModule
+          {...props}
+          tab={cashTab}
+          onTabChange={openCash}
+          historical={historicalView==='accounts'?{
+            snapshot:historicalCash?.snapshot,
+            error:historicalCash?.error,
+            month:historicalMonth,
+            onMonthChange:changeHistoricalMonth,
+            retry:retryHistoricalCash,
+          }:undefined}
+        />}
         {view==='agenda'&&<AgendaModule {...props}/>} 
         {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
         {view==='sales'&&<SalesModule {...props}/>} 

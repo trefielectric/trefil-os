@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { csvCell, downloadFile } from "@/lib/export";
 import {
   getHistoricalCashMonth,
@@ -30,6 +31,8 @@ export function HistoricalCashReports({
   snapshot: HistoricalCashSnapshot;
   month: number;
 }) {
+  const [exporting, setExporting] = useState<"pdf" | "xlsx" | null>(null);
+  const [exportError, setExportError] = useState("");
   const report = getHistoricalCashMonth(snapshot, month);
   const period = `2026-${String(month).padStart(2, "0")}`;
   const label = HISTORICAL_CASH_MONTHS[month - 1];
@@ -56,14 +59,35 @@ export function HistoricalCashReports({
     downloadFile(`Caja-historica-movimientos-${period}.csv`, cashCsv(rows));
   }
 
+  async function downloadReport(format: "pdf" | "xlsx") {
+    setExporting(format);
+    setExportError("");
+    try {
+      const exports = await import("@/lib/historical-cash-export");
+      const download = format === "pdf" ? exports.downloadHistoricalCashPdf : exports.downloadHistoricalCashExcel;
+      await download(snapshot, month);
+    } catch {
+      setExportError(`No se pudo preparar el informe ${format === "pdf" ? "PDF" : "Excel"}.`);
+    } finally {
+      setExporting(null);
+    }
+  }
+
   return (
     <section aria-labelledby="historical-cash-report-title">
       <h2 id="historical-cash-report-title">Informe histórico de Caja · {label} de 2026</h2>
       <p>Consulta documental basada en los libros de Caja y sus referencias de revisión.</p>
       <div className="hub-actions">
+        <button type="button" disabled={exporting !== null} onClick={() => void downloadReport("pdf")}>
+          {exporting === "pdf" ? "Preparando PDF…" : "Descargar PDF"}
+        </button>
+        <button type="button" disabled={exporting !== null} onClick={() => void downloadReport("xlsx")}>
+          {exporting === "xlsx" ? "Preparando Excel…" : "Descargar Excel"}
+        </button>
         <button type="button" onClick={downloadBalances}>Descargar saldos CSV</button>
         <button type="button" onClick={downloadMovements}>Descargar movimientos CSV</button>
       </div>
+      {exportError && <p role="alert">{exportError}</p>}
       <p>
         <strong>{report.movementCount.toLocaleString("es-CO")}</strong> movimientos con importe
         {" · "}{report.reviewOnlyCount.toLocaleString("es-CO")} referencias sin importe de libro

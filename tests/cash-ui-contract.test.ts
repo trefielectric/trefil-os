@@ -3,23 +3,52 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { CashModule, type CashModuleTab } from '../src/components/cash-module';
 import { CashView, MovementEvidenceModal } from '../src/components/cash-view';
 import { createEmptyState } from '../src/lib/finance/empty';
 import { createAccount, todayBogota } from '../src/lib/finance/engine';
 import { attachCashSupport, getCashState, openCashSession, registerCashMovement } from '../src/lib/finance/cash';
 import type { State, Support } from '../src/lib/finance/types';
+import type { HistoricalCashSnapshot } from '../src/lib/historical-cash';
 
 const noMutation=()=>{throw new Error('Rendering a view must never write records');};
 const noNotification=()=>{throw new Error('Rendering a view must never announce a completed operation');};
 const props=(state:State)=>({state,actor:state.members[0],location:'all',mutate:noMutation,notify:noNotification});
 const proof=(name:string,type:string):Support=>({name,type,size:1,dataUrl:`data:${type};base64,AA==`});
 
-test('the public Cash workspace keeps operational tabs and opens the documentary history separately',()=>{
+test('the public Cash workspace integrates historical data while preserving all operational tools',()=>{
   const source=readFileSync(new URL('../src/components/finance-app.tsx',import.meta.url),'utf8');
-  const operational=source.indexOf("{view==='accounts'&&<CashModule ");
-  const historical=source.indexOf("{historicalView==='accounts'&&<details ");
-  assert.ok(operational>=0&&historical>operational);
-  assert.ok(source.slice(historical).includes('{cashHistoryOpen&&historicalWorkspace}'));
+  assert.match(source,/\{view==='accounts'&&<CashModule\s+[^>]*historical=\{/);
+
+  const state=createEmptyState();
+  const before=JSON.stringify(state);
+  const nativeOnly=renderToStaticMarkup(createElement(CashModule,{
+    ...props(state),tab:'operations',onTabChange:()=>{},
+  }));
+  assert.match(nativeOnly,/Turnos y arqueos/);
+  assert.doesNotMatch(nativeOnly,/Mes del histórico/);
+
+  const snapshot:HistoricalCashSnapshot={
+    version:1,accounts:['Cuenta histórica aislada'],names:{},rows:[],
+    tot:Array.from({length:11},(_,index)=>[index+1,5_250]),
+    reports:Array.from({length:11},()=>[null]),
+  };
+  const tabs:[CashModuleTab,RegExp][]=[
+    ['operations',/Turnos y arqueos/],
+    ['accounts',/Empieza por tu primera cuenta/],
+    ['statements',/Conciliación por comenzar/],
+    ['reports',/Un solo cálculo para el PDF, el Excel y los saldos al corte/],
+  ];
+  for(const [tab,nativeControl] of tabs){
+    const html=renderToStaticMarkup(createElement(CashModule,{
+      ...props(state),tab,onTabChange:()=>{},
+      historical:{snapshot,month:11,onMonthChange:()=>{},retry:()=>{}},
+    }));
+    assert.match(html,nativeControl);
+    assert.match(html,/Mes del histórico/);
+    if(tab==='accounts')assert.match(html,/Cuenta histórica aislada/);
+  }
+  assert.equal(JSON.stringify(state),before);
 });
 
 function walletOperation():State {
