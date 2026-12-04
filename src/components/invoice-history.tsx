@@ -17,6 +17,29 @@ type Result =
       page_size: number;
       items: Record<string, unknown>[];
     };
+const sampleInvoices = [
+  {
+    id: "demo-001",
+    number: "DEMO-001",
+    customer: "Cliente de ejemplo A",
+    issued_on: "2026-01-12",
+    due_on: "2026-01-26",
+    total: "125000",
+    balance: "0",
+    status: "Cobrada",
+  },
+  {
+    id: "demo-002",
+    number: "DEMO-002",
+    customer: "Cliente de ejemplo B",
+    issued_on: "2026-01-14",
+    due_on: "2026-01-28",
+    total: "275000",
+    balance: "275000",
+    status: "Por cobrar",
+  },
+];
+
 const date = (s: string) =>
   new Date(s + "T12:00:00Z").toLocaleDateString("es-CO", {
     dateStyle: "medium",
@@ -69,38 +92,37 @@ export function InvoiceHistory() {
       clearTimeout(timer);
     };
   }, [guest, query, page, retry]);
-  if (guest)
-    return (
-      <section className={styles.notice}>
-        <div>
-          <strong>Facturas de la empresa</strong>
-          <p>
-            Estás en la vista pública. Inicia sesión para ver las facturas
-            importadas y buscar por cliente o número.
-          </p>
-          <a className="button button-primary" href="/facturas/">
-            Ver facturas de la empresa
-          </a>
-        </div>
-      </section>
-    );
+  const term = query.trim().toLocaleLowerCase("es-CO");
+  const demoRows = guest
+    ? sampleInvoices.filter(({ number, customer, status }) =>
+        [number, customer, status].some((value) =>
+          value.toLocaleLowerCase("es-CO").includes(term),
+        ),
+      )
+    : [];
   const pages = result?.ready
     ? Math.max(1, Math.ceil(result.total / result.page_size))
     : 1;
   return (
-    <section className={styles.shell} aria-label="Facturas importadas">
+    <section
+      className={styles.shell}
+      aria-label={guest ? "Facturas de ejemplo" : "Facturas importadas"}
+    >
       <div className={styles.notice}>
         <div>
-          <strong>Facturas de Alegra · Solo lectura</strong>
-          {result?.ready && (
+          <strong>
+            {guest ? "Facturas de ejemplo" : "Facturas de Alegra · Solo lectura"}
+          </strong>
+          {!guest && result?.ready && (
             <p>
               {result.count.toLocaleString("es-CO")} facturas del{" "}
               {date(result.first)} al {date(result.last)}.
             </p>
           )}
           <p>
-            Los estados y saldos corresponden a la importación. Verifica los
-            recaudos posteriores antes de cobrar.
+            {guest
+              ? "Los clientes, importes y estados de esta vista son ficticios."
+              : "Los estados y saldos corresponden a la importación. Verifica los recaudos posteriores antes de cobrar."}
           </p>
         </div>
       </div>
@@ -124,14 +146,26 @@ export function InvoiceHistory() {
             placeholder="Número, cliente o estado"
           />
         </label>
-        <button
-          className="button button-secondary"
-          onClick={() => R(retry + 1)}
-        >
-          Actualizar
-        </button>
+        {!guest && (
+          <button
+            className="button button-secondary"
+            onClick={() => R(retry + 1)}
+          >
+            Actualizar
+          </button>
+        )}
       </div>
-      {error ? (
+      {guest ? (
+        <section className={styles.panel}>
+          <header className={styles.panelHeader}>
+            <h2>Facturas</h2>
+            <span role="status">
+              {demoRows.length} {demoRows.length === 1 ? "resultado" : "resultados"}
+            </span>
+          </header>
+          <DataTable kind="invoices" rows={demoRows} />
+        </section>
+      ) : error ? (
         <p role="alert">{error}</p>
       ) : !result ? (
         <p role="status">Consultando facturas…</p>

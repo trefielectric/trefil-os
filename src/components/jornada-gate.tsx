@@ -9,7 +9,7 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import { CalendarClock } from "lucide-react";
-import { getSupabaseClient } from "@/lib/supabase/client";
+import { getSupabaseClient, readWorkforcePreview } from "@/lib/supabase/client";
 import { jornadaRpc } from "@/lib/jornada";
 import { Brand } from "./brand";
 import { PublicShift, PublicPlant, TeamPage } from "./public-workspace";
@@ -19,30 +19,26 @@ import { WorkforceApp } from "./workforce-app";
 
 type Phase = "loading" | "login" | "plan" | "ready" | "error";
 export function JornadaGate({ children }: { children: ReactNode }) {
-  const path = usePathname();
-  const personal = path.replace(/\/$/, "") === "/usuario";
-  if (["/acceso", "/oauth/consent"].includes(path.replace(/\/$/, ""))) return children;
+  const path = usePathname().replace(/\/$/, "") || "/";
+  if (path === "/oauth/consent") return children;
 
   return (
-    <SessionGate
-      key={path}
-      path={path.replace(/\/$/, "") || "/"}
-      personal={personal}
-    >
+    <SessionGate key={path} path={path}>
       {children}
     </SessionGate>
   );
 }
 function SessionGate({
   children,
-  personal,
   path,
 }: {
   path: string;
   children: ReactNode;
-  personal: boolean;
 }) {
-  const [privateEntry, setPrivateEntry] = useState(path.startsWith("/oauth/"));
+  const personal = path === "/usuario";
+  const institutional = path === "/acceso";
+  const beforePlan = ["/cargas", "/facturas", "/inventario-central/documentos"].includes(path);
+  const [institutionalEntry, setInstitutionalEntry] = useState(false);
   const [activation, setActivation] = useState(false);
   const [publicEnabled, setPublicEnabled] = useState<boolean | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
@@ -55,39 +51,40 @@ function SessionGate({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const refresh = useCallback(async () => {
     const current = ++seq.current;
-    setPrivateEntry(
-      path.startsWith("/oauth/") ||
-        ((personal || path === "/cargas" || path === "/inventario-central/documentos") &&
-          new URLSearchParams(location.search).get("ingresar") === "1"),
-    );
-    setActivation(
-      path === "/equipo" &&
-        (new URLSearchParams(location.hash.slice(1)).has("activacion") ||
-          !!sessionStorage.getItem("trefil-os:workforce:activate")),
-    );
+    const search = new URLSearchParams(location.search);
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const invitation = path === "/equipo" && fragment.has("activacion");
+    if (invitation) setActivation(true);
+    if (institutional && (
+      search.get("ingresar") === "1" || search.get("equipo") === "1" ||
+      search.get("recuperacion") === "1" || search.has("code") || fragment.has("access_token")
+    )) setInstitutionalEntry(true);
+
     const client = getSupabaseClient();
-    if (!client) {
-      setPublicEnabled(false);
-      setPhase("login");
-      return;
-    }
     try {
-      const [{ data, error }, setting] = await Promise.all([
-        client.auth.getSession(),
-        client.rpc("workforce_preview_enabled"),
+      const [enabled, auth] = await Promise.all([
+        readWorkforcePreview(),
+        client?.auth.getSession(),
       ]);
       if (current !== seq.current) return;
-      setPublicEnabled(!setting.error && setting.data === true);
-      if (error) throw error;
-      if (
-        !data.session ||
-        new URLSearchParams(location.hash.slice(1)).has("activacion") ||
-        sessionStorage.getItem("trefil-os:workforce:activate") ===
-          data.session.user.id
-      ) {
+      setPublicEnabled(enabled);
+      if (auth?.error) throw auth.error;
+      const session = auth?.data.session;
+      if (!session || invitation) {
+        setActivation(invitation);
         setPhase("login");
         return;
       }
+      if (path === "/equipo" && sessionStorage.getItem("trefil-os:workforce:activate") === session.user.id) {
+        const verified = await client?.auth.getUser();
+        if (current !== seq.current) return;
+        if (verified?.data.user?.id === session.user.id) {
+          setActivation(true);
+          setPhase("login");
+          return;
+        }
+      }
+      setActivation(false);
       const entry = await jornadaRpc<{
         ready: boolean;
         capabilities: string[];
@@ -96,10 +93,11 @@ function SessionGate({
       if (current !== seq.current) return;
       setCapabilities(entry.capabilities);
       setUnread(entry.unread);
-      setSubject(data.session.user.id);
+      setSubject(session.user.id);
       setPhase(entry.ready ? "ready" : "plan");
     } catch (reason) {
       if (current === seq.current) {
+        if (!invitation) setActivation(false);
         setPhase("error");
         setMessage(
           reason instanceof Error
@@ -108,7 +106,7 @@ function SessionGate({
         );
       }
     }
-  }, [path, personal]);
+  }, [institutional, path]);
   useEffect(() => {
     const client = getSupabaseClient();
     const later = () => {
@@ -150,26 +148,21 @@ function SessionGate({
       window.removeEventListener("jornada-updated", later);
     };
   }, [refresh]);
+  if (institutional && (institutionalEntry || publicEnabled === false || phase === "plan" || phase === "ready")) return children;
   if (activation) return <WorkforceApp entryOnly />;
-  if (
-    path === "/equipo" ||
-    (path === "/" &&
-      publicEnabled === false &&
-      phase !== "ready" &&
-      typeof window !== "undefined" &&
-      window.location.hash === "#equipo")
-  )
-    return <TeamPage />;
-  if (
-    path !== "/facturas" &&
-    publicEnabled === true &&
-    !privateEntry &&
-    phase !== "ready" &&
-    !((personal || path === "/cargas" || path === "/inventario-central/documentos") && phase === "plan")
-  ) {
+  if (path === "/equipo" && (publicEnabled === false || phase === "plan" || phase === "ready")) return <TeamPage />;
+  if (publicEnabled === true && phase !== "ready" && !(phase === "plan" && (personal || beforePlan))) {
     return (
       <PublicWorkspace.Provider value={true}>
-        {personal ? (
+        {institutional ? (
+          <main className="jrn-shell">
+            <header className="jrn-brand"><Brand href="/" /></header>
+            <h1>Vista pública de Trefil OS</h1>
+            <a className="button button-primary" href="/">Abrir Trefil OS</a>
+          </main>
+        ) : path === "/equipo" ? (
+          <TeamPage guest />
+        ) : personal ? (
           <PublicShift />
         ) : path === "/produccion" || path === "/control-administrativo" ? (
           <PublicPlant control={path === "/control-administrativo"} />
@@ -178,6 +171,9 @@ function SessionGate({
         )}
       </PublicWorkspace.Provider>
     );
+  }
+  if (path === "/" && publicEnabled === false && phase !== "ready" && typeof window !== "undefined" && window.location.hash === "#equipo") {
+    return <TeamPage />;
   }
   if (phase === "login") return <WorkforceApp entryOnly />;
   if (phase === "loading" || phase === "error")
@@ -191,18 +187,16 @@ function SessionGate({
         {phase === "error" && (
           <>
             <button onClick={refresh}>Reintentar</button>{" "}
-            <button
-              onClick={() =>
-                getSupabaseClient()?.auth.signOut({ scope: "local" })
-              }
-            >
-              Cambiar de cuenta
-            </button>
+            {publicEnabled === false && (
+              <button onClick={() => getSupabaseClient()?.auth.signOut({ scope: "local" })}>
+                Cambiar de cuenta
+              </button>
+            )}
           </>
         )}
       </main>
     );
-  if (phase === "plan" && (path === "/facturas" || path === "/cargas" || path === "/inventario-central/documentos")) return children;
+  if (phase === "plan" && beforePlan) return children;
   if (personal || phase !== "ready")
     return (
       <JornadaPanel key={subject} onChange={refresh} personal={personal} />

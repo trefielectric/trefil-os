@@ -56,7 +56,7 @@ export function SharePointCustomers() {
 
   return <section className="panel" aria-label="Clientes de SharePoint">
     <h2>Clientes de SharePoint</h2>
-    {guest ? <p>El directorio de la empresa está en la sesión privada de Ventas. <a href="/usuario/?ingresar=1">Entrar a mi jornada</a></p> : <>
+    {guest ? <p>El directorio de prueba está vacío.</p> : <>
       <p>Directorio histórico de Trefielectric. El estado y los datos de contacto corresponden a la fecha del archivo.</p>
       <div className="plant-fields">
         <label>Buscar por nombre, documento o celular<input type="search" maxLength={180} value={search} onChange={e => { setSearch(e.target.value); setOffset(0); }}/></label>

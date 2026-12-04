@@ -38,3 +38,20 @@ export function getSupabaseClient(): SupabaseClient | null {
   });
   return browserClient;
 }
+
+export async function readWorkforcePreview(): Promise<boolean> {
+  const configuration = publicSupabaseConfiguration();
+  if (!configuration.configured) return true;
+
+  // The preview setting is public. A revoked browser session must not block it.
+  const response = await fetch(`${configuration.url}/rest/v1/rpc/workforce_preview_enabled`, {
+    method: 'POST',
+    headers: { apikey: configuration.publishableKey, 'Content-Type': 'application/json' },
+    body: '{}',
+    cache: 'no-store',
+  });
+  if (!response.ok) throw new Error('No se pudo comprobar la disponibilidad de la vista pública.');
+  const enabled: unknown = await response.json();
+  if (typeof enabled !== 'boolean') throw new Error('La vista pública todavía no está disponible.');
+  return enabled;
+}

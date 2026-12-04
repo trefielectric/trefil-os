@@ -288,7 +288,7 @@ export function CentralInventory() {
           <a href="/#inventarios">Volver a Inventarios</a>
           <h1>Inventario central</h1>
           <p>Trefil Electric · Wired Colombia</p>
-          <a href="/inventario-central/documentos/?ingresar=1">Ver inventarios documentales</a>
+          <a href={guest?"/inventario-central/documentos/":"/inventario-central/documentos/?ingresar=1"}>Ver inventarios documentales</a>
         </div>
         {identity && (
           <button

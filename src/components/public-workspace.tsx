@@ -5,14 +5,30 @@ import { Brand } from "./brand";
 import { WorkforceEmbedded } from "./workforce-embedded";
 import { plantKinds, sections } from "@/lib/plant-forms";
 
-export function TeamPage() {
+export function PublicTeam() {
+  return (
+    <section className="jrn-card">
+      <h2>Directorio de prueba</h2>
+      <p>No hay integrantes en el directorio de la vista pública.</p>
+    </section>
+  );
+}
+
+export function TeamPage({ guest = false }: { guest?: boolean } = {}) {
   return (
     <main className="jrn-shell">
       <header className="jrn-brand">
         <Brand href="/" />
         <a href="/">Volver a la plataforma</a>
       </header>
-      <WorkforceEmbedded />
+      {guest ? (
+        <>
+          <h1>Equipo</h1>
+          <PublicTeam />
+        </>
+      ) : (
+        <WorkforceEmbedded />
+      )}
     </main>
   );
 }
@@ -25,13 +41,8 @@ export function PublicShift() {
       </header>
       <h1>Mi jornada</h1>
       <section className="jrn-card">
-        <h2>Control de pendientes</h2>
-        <p>
-          Las tareas, el horario y las marcaciones pertenecen a cada persona.
-        </p>
-        <a className="jrn-primary" href="/usuario/?ingresar=1">
-          Entrar a mi jornada
-        </a>
+        <h2>Pendientes de prueba</h2>
+        <p>No hay tareas ni marcaciones en esta jornada de prueba.</p>
       </section>
     </main>
   );
@@ -120,8 +131,8 @@ export function PublicPlant({ control }: { control: boolean }) {
           )}
         </div>
         {tab === "personas" ? (
-          <a className="button button-primary" href="/#equipo">
-            Administrar usuarios y contraseñas
+          <a className="button button-secondary" href="/equipo/">
+            Ver directorio de prueba
           </a>
         ) : tab === "panel" || tab === "informes" ? (
           <div className="jrn-grid">

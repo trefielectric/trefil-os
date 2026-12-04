@@ -5,8 +5,9 @@ import { CashHistory } from "./cash-history";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
 import { getSupabaseClient } from "@/lib/supabase/client";
 
-const uploads = "/cargas/?ingresar=1";
-const inventory = "/inventario-central/documentos/?ingresar=1";
+const uploadsPath = "/cargas/";
+const inventoryPath = "/inventario-central/documentos/";
+const privateEntry = "?ingresar=1";
 const labels: Record<string, string> = {
   producto_terminado: "Producto terminado",
   materia_prima: "Materia prima",
@@ -105,6 +106,8 @@ function Frame(
     children: ReactNode;
   },
 ) {
+  const guest = useContext(PublicWorkspace);
+  const entry = guest ? "" : privateEntry;
   return (
     <main className="hub">
       <header className="hub-head">
@@ -112,32 +115,26 @@ function Frame(
           <a href="/">Trefil OS</a>
           <h1>{title}</h1>
         </div>
-        <nav className="hub-actions">
+        <nav className="hub-actions" aria-label="Documentos e integraciones">
           {section === "files"
             ? (
               <>
-                <a href={inventory}>Inventarios documentales</a>
-                <a href="/desarrolladores/">Conectar ChatGPT</a>
+                <a href={inventoryPath + entry}>Inventarios documentales</a>
+                <a href="/desarrolladores/">
+                  {guest ? "Ver integraciones" : "Conectar ChatGPT"}
+                </a>
               </>
             )
             : (
               <>
                 <a href="/inventario-central/">Inventario central</a>
-                <a href={uploads}>Bandeja de cargas</a>
+                <a href={uploadsPath + entry}>Bandeja de cargas</a>
               </>
             )}
         </nav>
       </header>
       {children}
     </main>
-  );
-}
-function Login({ url }: { url: string }) {
-  return (
-    <p>
-      Ingresa con tu cuenta de Trefil OS para consultar la información de la
-      empresa. <a href={url}>Iniciar sesión</a>
-    </p>
   );
 }
 function Pages(
@@ -257,7 +254,18 @@ export function ChatUploads() {
   }
   return (
     <Frame title="Bandeja de cargas" section="files">
-      {guest ? <Login url={uploads} /> : (
+      {guest ? (
+        <>
+          <section id="caja-historica">
+            <h2>Histórico de Caja de prueba</h2>
+            <p>No hay movimientos ni saldos históricos en la vista pública.</p>
+          </section>
+          <section>
+            <h2>Archivos de prueba</h2>
+            <p>La bandeja de cargas de prueba está vacía.</p>
+          </section>
+        </>
+      ) : (
         <>
           <CashHistory />
           <div className="hub-filters">
@@ -341,7 +349,7 @@ export function ChatUploads() {
                                 </button>
                               )
                               : (
-                                <a href={inventory + "&lote=" + f.batch}>
+                                <a href={inventoryPath + privateEntry + "&lote=" + f.batch}>
                                   {f.filename}
                                 </a>
                               )}
@@ -365,7 +373,7 @@ export function ChatUploads() {
                             {f.note}
                             {f.batch && (
                               <p>
-                                <a href={inventory + "&lote=" + f.batch}>
+                                <a href={inventoryPath + privateEntry + "&lote=" + f.batch}>
                                   Abrir lote
                                 </a>
                               </p>
@@ -416,7 +424,12 @@ export function DocumentInventory() {
   }
   return (
     <Frame title="Inventarios documentales" section="inventory">
-      {guest ? <Login url={inventory} /> : (
+      {guest ? (
+        <section>
+          <h2>Lotes de prueba</h2>
+          <p>No hay inventarios documentales de prueba.</p>
+        </section>
+      ) : (
         <>
           {batches.error
             ? <Failure message={batches.error} retry={batches.reload} />

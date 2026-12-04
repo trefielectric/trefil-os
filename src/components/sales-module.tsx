@@ -1,5 +1,6 @@
 'use client';
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { PublicWorkspace } from '@/lib/jornada-permissions';
 import { Badge, Empty, Field, Modal } from './ui';
 import { SharePointCustomers } from './sharepoint-customers';
 
@@ -31,6 +32,7 @@ function amount(value:string){const cleaned=value.replace(/[$.\s]/g,'').replace(
 function qty(value:string){const number=Number(value.replace(',','.'));if(!Number.isFinite(number)||number<=0)throw new Error('La cantidad debe ser mayor que cero.');return number.toFixed(6);}
 
 export function SalesModule(props:ViewProps){
+  const guest=useContext(PublicWorkspace);
   const module=sales.getSalesState(props.state);const dashboard=sales.getSalesDashboard(props.state);const [tab,setTab]=useState<Tab>('summary');const [mode,setMode]=useState<Mode>(null);const [entityId,setEntityId]=useState('');
   useEffect(() => {
     const openLinkedSection = () => {
@@ -52,7 +54,7 @@ export function SalesModule(props:ViewProps){
   return <div className="sales-module">
     <div className="sales-tabs" role="tablist" aria-label="Apartados de Ventas">{tabs.map(({id,label,icon:Icon})=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={()=>selectTab(id)}><Icon size={15}/>{label}</button>)}</div>
     <div className="sales-actions"><button className="button button-primary" onClick={()=>open('order')}><Plus size={16}/>Nueva OP</button><button className="button button-secondary" onClick={()=>open('quote')}><FileText size={15}/>Nueva cotización</button><button className="button button-secondary" onClick={()=>open('product')}><Package size={15}/>Crear producto</button><button className="button button-secondary" onClick={()=>open('customer')}><UsersRound size={15}/>Crear cliente</button></div>
-    {tab==='summary'&&<section className="panel" style={{padding:18}}><strong>Facturas importadas de Alegra</strong><p>Consulta las facturas compartidas por el equipo. Los indicadores de abajo corresponden a la operación de este navegador.</p><a className="button button-primary" href="/facturas/">Ver facturas de la empresa</a></section>}
+    {tab==='summary'&&<section className="panel" style={{padding:18}}><strong>{guest?'Facturas de ejemplo':'Facturas importadas de Alegra'}</strong><p>{guest?'Prueba la búsqueda por número, cliente o estado.':'Consulta las facturas compartidas por el equipo. Los indicadores de abajo corresponden a la operación de este navegador.'}</p><a className="button button-primary" href="/facturas/">{guest?'Ver facturas de ejemplo':'Ver facturas de la empresa'}</a></section>}
     {tab==='summary'&&<Summary dashboard={dashboard} module={module} onOpen={setTab}/>} 
     {tab==='products'&&<Products props={props} module={module} onOpen={open}/>}
     {tab==='orders'&&<Orders props={props} module={module} onOpen={open}/>} 

@@ -52,10 +52,10 @@ export function AlegraView(){
   useEffect(()=>{if(guest||screen!=='ready'||!summary?.ready)return;let active=true;const timer=setTimeout(()=>{setError('');void snapshot<PageResult>(kind,query,page).then(data=>{if(active)setResult(data);}).catch(reason=>{if(active)setError(reason instanceof Error?reason.message:'No se pudo consultar Alegra.');});},250);return()=>{active=false;clearTimeout(timer);};},[guest,kind,page,query,screen,summary?.ready]);
   const pages=Math.max(1,Math.ceil((result?.total??0)/50));
 
-  if(guest)return <AccessState title="Histórico privado de Alegra" text="Ingresa con tu cuenta para consultar las facturas de la empresa." action={<a className="button button-primary" href="/facturas/">Ver facturas</a>}/>;
+  if(guest)return <AccessState title="Histórico de Alegra" text="Explora el visor con facturas de ejemplo." action={<a className="button button-primary" href="/facturas/">Ver facturas de ejemplo</a>}/>;
   if(!guest&&!configured)return <AccessState title="Conexión institucional pendiente" text="Supabase debe estar configurado para proteger la información importada de Alegra."/>;
   if(!guest&&screen==='loading')return <div className={styles.loading}><RefreshCw className={styles.spin} size={18}/>Cargando el histórico de Alegra…</div>;
-  if(!guest&&screen==='signin')return <AccessState title="Inicia sesión para consultar Alegra" text="Este histórico contiene datos comerciales y solo se muestra según las funciones y permisos asignados en Equipo." action={<a className="button button-primary" href="/acceso/"><LockKeyhole size={16}/>Iniciar sesión</a>}/>;
+  if(!guest&&screen==='signin')return <AccessState title="Inicia sesión para consultar Alegra" text="Este histórico contiene datos comerciales y solo se muestra según las funciones y permisos asignados en Equipo." action={<a className="button button-primary" href="/acceso/?ingresar=1"><LockKeyhole size={16}/>Iniciar sesión</a>}/>;
   if(!guest&&screen==='blocked')return <AccessState title="Acceso restringido" text={error||'Tu rol no tiene permiso para consultar Alegra.'} action={<a className="button button-secondary" href="/equipo/"><ShieldCheck size={16}/>Revisar funciones y permisos</a>}/>;
   if(!guest&&!summary?.ready)return <AccessState title="Importación preparada" text="La estructura segura está lista, pero todavía no existe un lote reconciliado de Alegra."/>;
   const batch=guest?{contacts:0,products:0,invoices:0,invoice_date_min:"",invoice_date_max:""}:summary!.batch!;
