@@ -19,6 +19,7 @@ import { InventoryView } from './inventory-view';
 import { InventoryCashLinks, InventorySupplierOffsets } from './inventory-integrations-view';
 import { InventoryReportsView } from './inventory-reports-view';
 import { CashHistory } from './cash-history';
+import { HistoricalPaymentsPanel } from './historical-payments-panel';
 import { HistoricalCashWorkspace, type HistoricalCashView } from './historical-cash-workspace';
 import '../app/inventario-central/inventory.css';
 import { CashModule, type CashModuleTab } from './cash-module';
@@ -296,6 +297,7 @@ export function FinanceApp() {
         {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
         {view==='sales'&&<SalesModule {...props}/>} 
         {view==='debts'&&<DebtsModule {...props} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
+        {(view==='agenda'||view==='debts')&&<HistoricalPaymentsPanel key={view} area={view} guest={guest}/>}
         {view==='reports'&&!guest&&<ReportsModule {...props}/>}
         {view==='alegra'&&<AlegraView/>}
         {view==='reconciliations'&&<ReconciliationsView {...props}/>}
