@@ -8,6 +8,8 @@ import { createEmptyState } from '../src/lib/finance/empty';
 import { createDebt, todayBogota } from '../src/lib/finance/engine';
 import { getDebtModuleState } from '../src/lib/debts';
 import type { State } from '../src/lib/finance/types';
+import type { HistoricalPaymentsContext } from '../src/lib/historical-payments';
+import { PublicWorkspace } from '../src/lib/jornada-permissions';
 
 const noWrite = () => {
   throw new Error('Rendering may not write records or announce success');
@@ -87,6 +89,43 @@ test('Deudas starts with four empty categories and accessible tabs without creat
   assert.equal(state.transactions.length, 0);
   assert.equal(state.audit.length, 0);
   assert.equal(getDebtModuleState(state).officialPlans.length, 0);
+});
+
+test('the public Deudas tabs open the imported supplier totals without showing operational controls or source identities', () => {
+  const state = createEmptyState();
+  const historicalPayments: HistoricalPaymentsContext = {
+    month: 11,
+    onMonthChange: noWrite,
+    snapshot: {
+      version: 1,
+      year: 2026,
+      detail: false,
+      months: [{
+        month: 11,
+        debts: [],
+        obligations: [],
+        notes: [],
+        providers: [{
+          name: 'Proveedor sintético reservado', opening: 11, purchases: 20, payments: 8, closing: 23,
+          cashMatches: 0, entries: [], source: { workbook: 'Noviembre.xlsx', sheet: 'Ficha reservada', range: 'A2:B4' },
+        }],
+        totals: {
+          debtCount: 0, debtBalance: null, providerCount: 44, providerBalance: 23, providerPayments: 8,
+          obligationCount: 0, expected: null, reportedPayment: null,
+        },
+      }],
+    },
+  };
+  const html = renderToStaticMarkup(createElement(PublicWorkspace.Provider, { value: true },
+    createElement(DebtsModule, { ...props(state), historicalPayments }),
+  ));
+  assert.match(html, /Fuente de obligaciones/);
+  assert.match(html, /Histórico de Control de pagos · 2026/);
+  assert.match(html, /role="tabpanel"[^>]*>[\s\S]*?>44</);
+  assert.match(html, /Vista agregada del corte documental/);
+  assert.doesNotMatch(html, /Proveedor sintético reservado|Ficha reservada|Simular financiación|Registro local en este navegador/);
+  assert.equal(state.debts.length, 0);
+  assert.equal(state.transactions.length, 0);
 });
 
 test('bank dossier requires statement and official plan and never presents local historical authorization', () => {

@@ -1,12 +1,16 @@
 "use client";
-import { useMemo, useState, type FormEvent } from "react";
+import { useContext, useMemo, useState, type FormEvent } from "react";
 import { AlertTriangle, CalendarDays, CheckCircle2, Clock3, FileCheck2, Link2, Plus, ReceiptText, Settings2, Store, WalletCards, X } from "lucide-react";
 import * as agenda from "@/lib/agenda";
 import { formatCOP, toCents } from "@/lib/finance";
+import type { HistoricalPaymentsContext } from "@/lib/historical-payments";
+import { PublicWorkspace } from "@/lib/jornada-permissions";
+import { HistoricalAgendaView, HistoricalPaymentsPeriod } from "./historical-payments-panel";
 import { Badge, Empty, Field, Modal } from "./ui";
 import type { ViewProps } from "./view-helpers";
 
 type Tab = "panel" | "calendar" | "obligations" | "suppliers" | "verification" | "payments" | "history" | "settings";
+type AgendaSource = "historical" | "operational";
 type FormMode = "create" | "change" | "payment" | "close" | null;
 const tabLabels: Record<Tab,string> = { panel:"Panel general",calendar:"Calendario",obligations:"Obligaciones",suppliers:"Pendientes proveedores",verification:"Verificación",payments:"Seguimiento de pagos",history:"Historial",settings:"Configuración" };
 const statusLabels: Record<agenda.AgendaStatus,string> = { draft:"Borrador",pending_value:"Valor por confirmar",pending_authorization:"Pendiente de autorización",scheduled:"Programada",pending_payment:"Pago parcial",paid_supported:"Pagada y soportada",annulled:"Anulada con ajuste" };
@@ -14,17 +18,37 @@ const kindLabels: Record<agenda.AgendaKind,string> = { fixed_recurring:"Fija rec
 const money = (value: FormDataEntryValue | null) => { const raw=String(value??"").trim().replace(/\./g,"").replace(",","."); if(!raw)return undefined; const parsed=Number(raw); if(!Number.isFinite(parsed)||parsed<=0)throw new Error("Introduce un valor positivo."); return parsed.toFixed(2); };
 const value = (form:FormData,name:string) => String(form.get(name)??"").trim();
 
-export function AgendaModule(props:ViewProps){
+export function AgendaModule(props:ViewProps&{historicalPayments?:HistoricalPaymentsContext}){
   const module=agenda.getAgendaState(props.state); const [tab,setTab]=useState<Tab>("panel"); const [mode,setMode]=useState<FormMode>(null); const [selected,setSelected]=useState("");
+  const [source,setSource]=useState<AgendaSource|null>(null);
+  const guest=useContext(PublicWorkspace);
+  const historical=props.historicalPayments;
+  const historicalTab=tab==="panel"||tab==="calendar"||tab==="obligations"||tab==="suppliers"||tab==="payments"?tab:null;
+  const activeSource=source??(guest?"historical":"operational");
+  const showHistorical=activeSource==="historical"&&historical!==undefined&&historicalTab!==null;
+  const selectedMonth=historical?.snapshot.months.find(row=>row.month===historical.month);
   const notices=agenda.agendaNotices(props.state,new Date().toLocaleDateString("en-CA",{timeZone:"America/Bogota"}));
   const obligations=module.obligations.filter(row=>props.location==="all"||row.locationId===props.location);
   const confirmed=obligations.filter(row=>row.amount!==undefined&&row.status!=="annulled");
   const total=confirmed.reduce((sum,row)=>sum+toCents(agenda.obligationBalance(props.state,row)??"0.00"),0n);
-  const open=(next:Exclude<FormMode,null>,id="")=>{setSelected(id);setMode(next)};
+  const open=(next:Exclude<FormMode,null>,id="")=>{setSource("operational");setSelected(id);setMode(next)};
   const run=(operation:(state:ViewProps["state"])=>ViewProps["state"],message:string)=>{if(props.mutate(operation,message))setMode(null)};
+  const changeSource=(next:AgendaSource)=>{
+    setMode(null);
+    setSource(next);
+    if(next==="historical"&&!historicalTab)setTab("panel");
+  };
   return <section className="agenda-module">
-    <div className="agenda-summary-strip"><div><CalendarDays/><span><strong>{obligations.length}</strong> obligaciones registradas</span></div><div><WalletCards/><span><strong>{formatCOP((Number(total)/100).toFixed(2))}</strong> saldo confirmado</span></div><div><AlertTriangle/><span><strong>{notices.length}</strong> novedades activas</span></div><button className="button button-primary" onClick={()=>open("create")}><Plus size={16}/>Nueva obligación</button></div>
+    {historical&&<div role="group" aria-label="Fuente de Agenda Financiera" className="hub-actions">
+      <button type="button" className={showHistorical?"button button-primary":"button button-secondary"} aria-pressed={showHistorical} onClick={()=>changeSource("historical")}>Control de pagos 2026</button>
+      <button type="button" className={showHistorical?"button button-secondary":"button button-primary"} aria-pressed={!showHistorical} onClick={()=>changeSource("operational")}>Operación de agenda</button>
+    </div>}
+    {!showHistorical&&<div className="agenda-summary-strip"><div><CalendarDays/><span><strong>{obligations.length}</strong> obligaciones registradas</span></div><div><WalletCards/><span><strong>{formatCOP((Number(total)/100).toFixed(2))}</strong> saldo confirmado</span></div><div><AlertTriangle/><span><strong>{notices.length}</strong> novedades activas</span></div><button className="button button-primary" onClick={()=>open("create")}><Plus size={16}/>Nueva obligación</button></div>}
     <nav className="agenda-tabs" aria-label="Secciones de Agenda Financiera">{(Object.keys(tabLabels) as Tab[]).map(id=><button key={id} aria-current={tab===id?"page":undefined} onClick={()=>setTab(id)}>{tabLabels[id]}</button>)}</nav>
+    {showHistorical&&historical&&historicalTab?<div className="hub cash-dashboard panel">
+      <HistoricalPaymentsPeriod months={historical.snapshot.months} month={historical.month} onChange={historical.onMonthChange}/>
+      {selectedMonth?<HistoricalAgendaView month={selectedMonth} detail={historical.snapshot.detail} section={historicalTab}/>:<p>Sin corte documentado para el mes seleccionado.</p>}
+    </div>:<>
     {tab==="panel"&&<Dashboard obligations={obligations} notices={notices} state={props.state} onOpen={open}/>} 
     {tab==="calendar"&&<Calendar rows={obligations}/>} 
     {tab==="obligations"&&<ObligationTable rows={obligations.filter(row=>row.kind!=="supplier")} state={props.state} onOpen={open}/>} 
@@ -34,6 +58,7 @@ export function AgendaModule(props:ViewProps){
     {tab==="history"&&<History props={props}/>} 
     {tab==="settings"&&<Configuration module={module}/>} 
     {mode&&<AgendaForm mode={mode} selected={selected} props={props} onClose={()=>setMode(null)} run={run}/>} 
+    </>}
   </section>;
 }
 

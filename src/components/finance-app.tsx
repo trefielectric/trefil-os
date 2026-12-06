@@ -19,7 +19,7 @@ import { InventoryView } from './inventory-view';
 import { InventoryCashLinks, InventorySupplierOffsets } from './inventory-integrations-view';
 import { InventoryReportsView } from './inventory-reports-view';
 import { CashHistory } from './cash-history';
-import { HistoricalPaymentsPanel } from './historical-payments-panel';
+import { loadHistoricalPayments, type HistoricalPayments, type HistoricalPaymentsContext } from '@/lib/historical-payments';
 import { HistoricalCashWorkspace, type HistoricalCashView } from './historical-cash-workspace';
 import '../app/inventario-central/inventory.css';
 import { CashModule, type CashModuleTab } from './cash-module';
@@ -78,6 +78,8 @@ const historicalTitles:Record<HistoricalCashView,{title:string;subtitle:string}>
   reports:{title:'Informes',subtitle:'Consulta el corte histórico de Caja por mes.'},
 };
 
+type PaymentsResult = { guest: boolean; snapshot: HistoricalPayments | null; error?: string };
+
 type HistoricalCashResult = { snapshot: HistoricalCashSnapshot; error?: never } | { snapshot?: never; error: string };
 
 const viewPermission:Record<View,string> = {
@@ -104,6 +106,10 @@ export function FinanceApp() {
   const [historicalMonth,setHistoricalMonth]=useState<number>(HISTORICAL_CASH_MONTHS.length);
   const [allHistoricalMovements,setAllHistoricalMovements]=useState(false);
   const historicalRequest=useRef<Promise<HistoricalCashSnapshot>|null>(null);
+  const needsHistoricalPayments=view==='debts'||view==='agenda';
+  const [historicalPayments,setHistoricalPayments]=useState<PaymentsResult|null>(null);
+  const [paymentsMonth,setPaymentsMonth]=useState<number|null>(null);
+  const paymentRequest=useRef<{guest:boolean;result:Promise<HistoricalPayments|null>}|null>(null);
   const [cashTab,setCashTab]=useState<CashModuleTab>('operations');
   const [location,setLocation]=useState('all');
   const [period,setPeriod]=useState(DEMO_DATE.slice(0,7));
@@ -131,6 +137,20 @@ export function FinanceApp() {
     );
     return ()=>{active=false;};
   },[shouldLoadHistoricalCash,historicalCash]);
+  useEffect(()=>{
+    if(!needsHistoricalPayments || historicalPayments?.guest===guest)return;
+    let active=true;
+    if(paymentRequest.current?.guest!==guest){
+      paymentRequest.current={guest,result:loadHistoricalPayments(guest)};
+    }
+    void paymentRequest.current.result.then(
+      snapshot=>{if(active)setHistoricalPayments({guest,snapshot});},
+      reason=>{if(active)setHistoricalPayments({
+        guest,snapshot:null,error:reason instanceof Error?reason.message:'No se pudo cargar Control de pagos.',
+      });},
+    );
+    return ()=>{active=false;};
+  },[needsHistoricalPayments,guest,historicalPayments]);
   const notify=useCallback((message:string)=>{setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),5500);},[]);
   useEffect(()=>{
     const navigate=()=>{const [section,tab]=window.location.hash.slice(1).split('/');if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
@@ -252,6 +272,18 @@ export function FinanceApp() {
     historicalRequest.current=null;
     setHistoricalCash(null);
   };
+  const loadedPayments=historicalPayments?.guest===guest?historicalPayments:null;
+  const paymentSnapshot=loadedPayments?.snapshot;
+  const defaultPaymentMonth=paymentSnapshot?.months.reduce((latest,row)=>
+    row.totals.providerCount>0?Math.max(latest,row.month):latest,0)||paymentSnapshot?.months.at(-1)?.month;
+  const selectedPaymentMonth=paymentsMonth??defaultPaymentMonth;
+  const paymentsContext:HistoricalPaymentsContext|undefined=paymentSnapshot&&selectedPaymentMonth?{
+    snapshot:paymentSnapshot,month:selectedPaymentMonth,onMonthChange:setPaymentsMonth,
+  }:undefined;
+  const retryHistoricalPayments=()=>{
+    paymentRequest.current=null;
+    setHistoricalPayments(null);
+  };
   const historicalWorkspace=historicalView&&<HistoricalCashWorkspace
     view={historicalView}
     month={historicalView==='transactions'&&allHistoricalMovements?0:historicalMonth}
@@ -299,11 +331,15 @@ export function FinanceApp() {
             retry:retryHistoricalCash,
           }:undefined}
         />}
-        {view==='agenda'&&<AgendaModule {...props}/>} 
+        {needsHistoricalPayments&&guest&&loadedPayments&&!loadedPayments.snapshot&&!loadedPayments.error&&
+          <p className="panel" style={{padding:16}}>El corte de Control de pagos 2026 está pendiente de publicación para visitantes.</p>}
+        {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
         {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
         {view==='sales'&&<SalesModule {...props}/>} 
-        {view==='debts'&&<DebtsModule {...props} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
-        {(view==='agenda'||view==='debts')&&<HistoricalPaymentsPanel key={view} area={view} guest={guest}/>}
+        {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
+        {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
+          <p>{loadedPayments.error}</p><button type="button" onClick={retryHistoricalPayments}>Reintentar Control de pagos</button>
+        </div>}
         {view==='reports'&&!guest&&<ReportsModule {...props}/>}
         {view==='alegra'&&<AlegraView/>}
         {view==='reconciliations'&&<ReconciliationsView {...props}/>}

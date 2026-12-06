@@ -75,6 +75,12 @@ export type HistoricalPayments = {
   months: HistoricalPaymentMonth[];
 };
 
+export type HistoricalPaymentsContext = {
+  snapshot: HistoricalPayments;
+  month: number;
+  onMonthChange: (month: number) => void;
+};
+
 export async function loadHistoricalPayments(guest: boolean): Promise<HistoricalPayments | null> {
   const rpc = "control_pagos_snapshot_2026";
   let snapshot: HistoricalPayments | null;

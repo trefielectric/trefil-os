@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { PlantSuppliers } from './plant-suppliers';
 import {
   AlertTriangle,
@@ -37,6 +37,9 @@ import {
   type Support,
 } from '@/lib/finance';
 import * as debtDomain from '@/lib/debts';
+import type { HistoricalPaymentsContext } from '@/lib/historical-payments';
+import { PublicWorkspace } from '@/lib/jornada-permissions';
+import { HistoricalDebtView, HistoricalPaymentsPeriod } from './historical-payments-panel';
 import { InventoryProofInput } from './inventory-view';
 import { SimulatorModal } from './debt-view';
 import { Badge, Field, Modal } from './ui';
@@ -46,9 +49,11 @@ export interface DebtsModuleProps extends ViewProps {
   integrations?: ReactNode;
   reports?: ReactNode;
   onOpenCash?: () => void;
+  historicalPayments?: HistoricalPaymentsContext;
 }
 type DebtCategory = 'entities' | 'investors' | 'suppliers' | 'recurring';
 type DebtTab = 'portfolio' | 'documents' | 'payments' | 'calendar' | 'close' | 'reports' | 'integrations';
+type DebtSource = 'operation' | 'historical';
 type DebtAction =
   | 'supplier_origin'
   | 'cashlink'
@@ -83,6 +88,12 @@ const CATEGORIES: { id: DebtCategory; label: string; description: string; icon: 
     icon: CalendarDays,
   },
 ];
+const HISTORICAL_CATEGORIES = {
+  entities: { id: 'lenders', label: 'Entidades y prestamistas', description: 'Saldos de préstamos según el corte' },
+  investors: { id: 'investors', label: 'Inversionistas', description: 'Posiciones documentadas' },
+  suppliers: { id: 'suppliers', label: 'Proveedores', description: 'Compras, abonos y saldos en los libros' },
+  recurring: { id: 'recurring', label: 'Control de pagos', description: 'Obligaciones y pagos según la fuente' },
+} as const;
 const TABS: { id: DebtTab; label: string; icon: typeof Landmark }[] = [
   { id: 'portfolio', label: 'Cartera y fichas', icon: Wallet },
   { id: 'documents', label: 'ORIGEN y planes', icon: FileCheck2 },
@@ -302,13 +313,24 @@ function Footer({
 }
 
 export function DebtsModule(props: DebtsModuleProps) {
+  const guest = useContext(PublicWorkspace);
   const [showPlant,setShowPlant]=useState(false);
-  const [category, setCategory] = useState<DebtCategory>('entities');
+  const [selectedSource, setSelectedSource] = useState<DebtSource | null>(null);
+  const [selectedCategory, setCategory] = useState<DebtCategory | null>(null);
   const [tab, setTab] = useState<DebtTab>('portfolio');
   const [dialog, setDialog] = useState<DebtDialog | null>(null);
   const [search, setSearch] = useState('');
   const [month, setMonth] = useState(todayBogota().slice(0, 7));
   const prefix = useId();
+  const historical = props.historicalPayments;
+  const historicalSource = historical && (selectedSource ?? (guest ? 'historical' : 'operation')) === 'historical'
+    ? historical : null;
+  const historicalMonth = historicalSource?.snapshot.months.find(row => row.month === historicalSource.month);
+  const category = selectedCategory ?? (historicalSource ? 'suppliers' : 'entities');
+  const visibleTabs = TABS.filter(({ id }) => historicalSource
+    ? id !== 'integrations'
+    : (id !== 'integrations' || props.integrations) && (id !== 'reports' || props.reports));
+  const activeTab = visibleTabs.some(({ id }) => id === tab) ? tab : 'portfolio';
   const module = debtDomain.getDebtModuleState(props.state);
   const member = props.state.members.find((row) => row.id === props.actor.id && row.active);
   const allowed = new Set(member?.locationIds ?? []);
@@ -375,32 +397,51 @@ export function DebtsModule(props: DebtsModuleProps) {
       : add(...debts.map((debt) => getDebtBalance(props.state, debt.id)));
   const open = (kind: DebtDialog['kind'], debtId?: string, entityId?: string) =>
     setDialog({ kind, debtId, entityId });
+  function chooseSource(source: DebtSource) {
+    setSelectedSource(source);
+    setDialog(null);
+    setSearch('');
+  }
   return (
     <div className="debts-workspace">
-      <button className="button button-secondary" onClick={()=>setShowPlant(!showPlant)} aria-expanded={showPlant}>Facturas, abonos y saldos de proveedores de Producción</button>
-      {showPlant && <PlantSuppliers/>}
+      {!historicalSource && <>
+        <button className="button button-secondary" onClick={()=>setShowPlant(!showPlant)} aria-expanded={showPlant}>Facturas, abonos y saldos de proveedores de Producción</button>
+        {showPlant && <PlantSuppliers/>}
+      </>}
       <div className="debts-header">
         <div>
           <div className="eyebrow">MÓDULO 03 · OBLIGACIONES Y VENCIMIENTOS</div>
-          <h2>Cada compromiso, con su respaldo</h2>
-          <p>
+          <h2>{historicalSource ? 'Deudas y pagos históricos' : 'Cada compromiso, con su respaldo'}</h2>
+          {historicalSource ? <p>Consulta los cortes de 2026 de préstamos, inversiones, proveedores y obligaciones.</p> : <p>
             Documenta el origen, distingue capital de intereses y confirma cada pago desde el libro de Caja.
             El plan oficial y el simulador conservan propósitos diferentes.
-          </p>
+          </p>}
         </div>
-        <button type="button" className="button button-secondary" onClick={() => open('simulator')}>
+        {!historicalSource && <button type="button" className="button button-secondary" onClick={() => open('simulator')}>
           <Calculator size={16} />
           Simular financiación
-        </button>
+        </button>}
       </div>
-      <Notice>
+      {historical && (
+        <div className="debts-actions" role="group" aria-label="Fuente de obligaciones">
+          <button type="button" className={`button ${historicalSource ? 'button-primary' : 'button-secondary'}`}
+            aria-pressed={Boolean(historicalSource)} onClick={() => chooseSource('historical')}>
+            Histórico de Control de pagos · 2026
+          </button>
+          <button type="button" className={`button ${historicalSource ? 'button-secondary' : 'button-primary'}`}
+            aria-pressed={!historicalSource} onClick={() => chooseSource('operation')}>
+            {guest ? 'Operación de prueba' : 'Operación local'}
+          </button>
+        </div>
+      )}
+      {!historicalSource && <Notice>
         <ShieldCheck size={17} />
         <p>
           Registro local en este navegador. No existe conexión operativa institucional con bancos o Supabase.
           Los ORÍGENES bancarios históricos, renegociaciones y excepciones que requieren autorización
           permanecen pendientes; no se simulan identidades, códigos ni aprobaciones.
         </p>
-      </Notice>
+      </Notice>}
       <div className="debts-layout">
         <nav className="debts-selector" aria-label="Categoría de deudas">
           <span>Obligaciones</span>
@@ -416,26 +457,23 @@ export function DebtsModule(props: DebtsModuleProps) {
             >
               <Icon size={20} />
               <span>
-                <strong>{label}</strong>
-                <small>{description}</small>
+                <strong>{historicalSource ? HISTORICAL_CATEGORIES[id].label : label}</strong>
+                <small>{historicalSource ? HISTORICAL_CATEGORIES[id].description : description}</small>
               </span>
             </button>
           ))}
         </nav>
         <div className="debts-content">
           <div className="debts-navigation" role="tablist" aria-label="Control de obligaciones">
-            {TABS.filter(
-              (row) =>
-                (row.id !== 'integrations' || props.integrations) && (row.id !== 'reports' || props.reports),
-            ).map(({ id, label, icon: Icon }, index, all) => (
+            {visibleTabs.map(({ id, label, icon: Icon }, index, all) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
                 id={`${prefix}-${id}`}
-                aria-selected={tab === id}
+                aria-selected={activeTab === id}
                 aria-controls={`${prefix}-panel`}
-                tabIndex={tab === id ? 0 : -1}
+                tabIndex={activeTab === id ? 0 : -1}
                 onClick={() => setTab(id)}
                 onKeyDown={(event) => {
                   let next: number | undefined;
@@ -461,8 +499,24 @@ export function DebtsModule(props: DebtsModuleProps) {
             className="debts-panel"
             id={`${prefix}-panel`}
             role="tabpanel"
-            aria-labelledby={`${prefix}-${tab}`}
+            aria-labelledby={`${prefix}-${activeTab}`}
           >
+            {historicalSource ? (
+              <div className="hub cash-dashboard" style={{ padding: 0, background: 'transparent' }}>
+                <div className="debts-toolbar">
+                  <div>
+                    <h3>{HISTORICAL_CATEGORIES[category].label}</h3>
+                    <p>{historicalSource.snapshot.detail ? 'Corte documental de solo consulta.' : 'Vista agregada del corte documental.'}</p>
+                  </div>
+                  <HistoricalPaymentsPeriod months={historicalSource.snapshot.months} month={historicalSource.month}
+                    onChange={historicalSource.onMonthChange} />
+                </div>
+                {historicalMonth ? (
+                  <HistoricalDebtView month={historicalMonth} detail={historicalSource.snapshot.detail}
+                    category={HISTORICAL_CATEGORIES[category].id} section={activeTab} />
+                ) : <p>Sin corte documentado para el mes seleccionado.</p>}
+              </div>
+            ) : <>
             <div className="debts-toolbar">
               <div>
                 <h3>{nameFor(category)}</h3>
@@ -486,7 +540,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 />
               </Field>
             </div>
-            {tab === 'portfolio' && (
+            {activeTab === 'portfolio' && (
               <>
                 <div className="debts-summary">
                   <Summary
@@ -674,7 +728,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 )}
               </>
             )}
-            {tab === 'documents' && (
+            {activeTab === 'documents' && (
               <>
                 <Notice warning>
                   <FileCheck2 size={17} />
@@ -809,7 +863,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 )}
               </>
             )}
-            {tab === 'payments' && (
+            {activeTab === 'payments' && (
               <>
                 <Notice>
                   <Wallet size={17} />
@@ -948,16 +1002,17 @@ export function DebtsModule(props: DebtsModuleProps) {
                 )}
               </>
             )}
-            {tab === 'calendar' && <CalendarPanel entries={calendar} onCash={props.onOpenCash} />}
-            {tab === 'close' && (
+            {activeTab === 'calendar' && <CalendarPanel entries={calendar} onCash={props.onOpenCash} />}
+            {activeTab === 'close' && (
               <DebtClosurePanel {...props} month={month} onCloseRequest={() => open('close')} />
             )}
-            {tab === 'reports' && props.reports}
-            {tab === 'integrations' && props.integrations}
+            {activeTab === 'reports' && props.reports}
+            {activeTab === 'integrations' && props.integrations}
+            </>}
           </div>
         </div>
       </div>
-      {dialog?.kind === 'simulator' ? (
+      {!historicalSource && (dialog?.kind === 'simulator' ? (
         <SimulatorModal notify={props.notify} onClose={() => setDialog(null)} />
       ) : dialog?.kind === 'detail' ? (
         <DebtDossierDetail
@@ -980,7 +1035,7 @@ export function DebtsModule(props: DebtsModuleProps) {
             onClose={() => setDialog(null)}
           />
         )
-      )}
+      ))}
     </div>
   );
 }
