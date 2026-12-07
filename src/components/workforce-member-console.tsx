@@ -449,7 +449,7 @@ function MemberDrawer({
         });
         if (error || data?.created !== true) {
           const problem=await error?.context?.json?.().catch(()=>null);
-          if(problem?.code!=="already_registered")throw new WorkforceError("El perfil se guardó. Vuelve a pulsar Crear usuario para completar el acceso.");
+          const alreadyRegistered = typeof problem === "object" && problem !== null && "code" in problem && problem.code === "already_registered";          if(!alreadyRegistered)throw new WorkforceError("El perfil se guardó. Vuelve a pulsar Crear usuario para completar el acceso.");
           const retry=await invokeWorkforceInvite<{passwordUpdated:boolean}>(client,{action:"password",personId,password});
           if(retry.error||retry.data?.passwordUpdated!==true)throw new WorkforceError("No se pudo confirmar la contraseña. Intenta de nuevo.");
         }
