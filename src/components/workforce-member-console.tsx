@@ -30,6 +30,7 @@ import {
 } from "@/lib/workforce";
 import { Field } from "./ui";
 import type { Perform } from "./workforce-app";
+import { invokeWorkforceInvite } from "@/lib/workforce-invite";
 
 const dayNames = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const moduleNames: Record<string, string> = {
@@ -98,8 +99,8 @@ export function WorkforceMemberConsole({
 
   function createPrivateLink(person: DirectoryPerson) {
     void perform(async (client) => {
-      const { data, error } = await client.functions.invoke<{ link: string }>("workforce-invite", {
-        body: { action: "link", personId: person.id },
+      const { data, error } = await invokeWorkforceInvite<{ link: string }>(client, {
+        action: "link", personId: person.id,
       });
       if (error || !data?.link)
         throw new WorkforceError("No pudimos crear el enlace privado. Intenta de nuevo.");
@@ -443,20 +444,20 @@ function MemberDrawer({
         p_permissions: editingSelf ? effectivePermissions(person!, snapshot.roles) : [...granted],
       });
       if (!person) {
-        const { data, error } = await client.functions.invoke<{ created: boolean }>("workforce-invite", {
-          body: { action: "create", personId, password },
+        const { data, error } = await invokeWorkforceInvite<{ created: boolean }>(client, {
+          action: "create", personId, password,
         });
         if (error || data?.created !== true) {
           const problem=await error?.context?.json?.().catch(()=>null);
           if(problem?.code!=="already_registered")throw new WorkforceError("El perfil se guardó. Vuelve a pulsar Crear usuario para completar el acceso.");
-          const retry=await client.functions.invoke("workforce-invite",{body:{action:"password",personId,password}});
+          const retry=await invokeWorkforceInvite<{passwordUpdated:boolean}>(client,{action:"password",personId,password});
           if(retry.error||retry.data?.passwordUpdated!==true)throw new WorkforceError("No se pudo confirmar la contraseña. Intenta de nuevo.");
         }
         created(name);
       } else {
         if (password) {
-          const { data, error } = await client.functions.invoke<{ passwordUpdated: boolean }>("workforce-invite", {
-            body: { action: "password", personId, password },
+          const { data, error } = await invokeWorkforceInvite<{ passwordUpdated: boolean }>(client, {
+            action: "password", personId, password,
           });
           if (error || data?.passwordUpdated !== true)
             throw new WorkforceError("Los datos se guardaron, pero no pudimos asignar la nueva contraseña. Intenta de nuevo.");
@@ -566,8 +567,8 @@ function RemoveMemberDialog({
 }) {
   function confirmRemoval() {
     void perform(async (client) => {
-      const { data, error } = await client.functions.invoke<{ removed: boolean }>("workforce-invite", {
-        body: { action: "delete", personId: person.id },
+      const { data, error } = await invokeWorkforceInvite<{ removed: boolean }>(client, {
+        action: "delete", personId: person.id,
       });
       if (error || data?.removed !== true)
         throw new WorkforceError("No pudimos eliminar el usuario. Revisa que no tenga una jornada abierta o personas a cargo.");

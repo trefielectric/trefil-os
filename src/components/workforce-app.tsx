@@ -45,6 +45,7 @@ import { Badge, Field } from "./ui";
 import { Brand } from "./brand";
 import { TeamManagement } from "./workforce-team";
 import { ShiftList, TaskList } from "./workforce-lists";
+import { invokeWorkforceInvite } from "@/lib/workforce-invite";
 
 type Screen =
   | "loading"
@@ -152,8 +153,7 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
           void refresh.current(client, requestedDay.current);
         } else if (!bootstrapChecked.current) {
           bootstrapChecked.current = true;
-          void client.functions
-            .invoke<{ available: boolean }>("workforce-invite", { body: { action: "status" } })
+          void invokeWorkforceInvite<{ available: boolean }>(client, { action: "status" })
             .then(({ data }) => setScreen(data?.available ? "setup" : "signin"))
             .catch(() => setScreen("signin"));
         } else {
@@ -225,16 +225,16 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
           if (password !== fields.get("confirm"))
             throw new WorkforceError("Las contraseñas no coinciden.");
           const identity = await documentIdentity(documentNumber);
-          const { data: created, error: setupError } = await client.functions.invoke<{
+          const { data: created, error: setupError } = await invokeWorkforceInvite<{
             accessToken: string; refreshToken: string;
-          }>("workforce-invite", { body: {
+          }>(client, {
             action: "bootstrap", identifierHash: identity.hash,
             identifierLastFour: identity.lastFour, password,
             name: initialAdministrator.name,
             email: initialAdministrator.email,
             title: initialAdministrator.title,
             area: initialAdministrator.area,
-          } });
+          });
           if (setupError || !created?.accessToken || !created.refreshToken)
             throw new WorkforceError("No pudimos crear la cuenta administradora. Revisa los datos o vuelve a cargar.");
           const { error: sessionError } = await client.auth.setSession({

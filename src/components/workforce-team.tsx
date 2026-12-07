@@ -16,6 +16,7 @@ import { Badge, Field } from "./ui";
 import { ShiftList, TaskList } from "./workforce-lists";
 import type { Perform } from "./workforce-app";
 import { WorkforceMemberConsole } from "./workforce-member-console";
+import { invokeWorkforceInvite } from "@/lib/workforce-invite";
 
 export function TeamManagement({
   snapshot,
@@ -69,12 +70,9 @@ export function TeamManagement({
     setCopied(false);
     await perform(
       async (client) => {
-        const { data, error } = await client.functions.invoke<{ link: string }>(
-          "workforce-invite",
-          {
-            body: { action: "link", personId: person.id },
-          },
-        );
+        const { data, error } = await invokeWorkforceInvite<{ link: string }>(client, {
+          action: "link", personId: person.id,
+        });
         if (error || !data?.link) {
           const details = await error?.context?.json?.().catch(() => null);
           throw new WorkforceError(

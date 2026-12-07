@@ -6,12 +6,7 @@ import { WorkforceEmbedded } from "./workforce-embedded";
 import { plantKinds, sections } from "@/lib/plant-forms";
 
 export function PublicTeam() {
-  return (
-    <section className="jrn-card">
-      <h2>Directorio de prueba</h2>
-      <p>No hay integrantes en el directorio de la vista pública.</p>
-    </section>
-  );
+  return <WorkforceEmbedded />;
 }
 
 export function TeamPage({ guest = false }: { guest?: boolean } = {}) {
