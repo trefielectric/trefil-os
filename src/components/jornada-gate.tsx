@@ -96,7 +96,10 @@ function SessionGate({
       setCapabilities(entry.capabilities);
       setUnread(entry.unread);
       setSubject(session.user.id);
-      setPhase(entry.ready ? "ready" : "plan");
+      const canAdminister = entry.capabilities.some((permission) =>
+        ["access_manage", "people_manage", "roles_manage"].includes(permission),
+      );
+      setPhase(entry.ready || canAdminister ? "ready" : "plan");
     } catch (reason) {
       if (current === seq.current) {
         if (!invitation) setActivation(false);
