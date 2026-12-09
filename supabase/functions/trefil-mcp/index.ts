@@ -59,6 +59,36 @@ const tools = [
     securitySchemes: oauthSecurity,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false },
   },
+  {
+    name: "trefil_alegra_snapshot",
+    description: "Consulta el histórico importado de Alegra (clientes, facturas o productos). Solo lectura; requiere el permiso Histórico de Alegra en Equipo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["summary", "contacts", "invoices", "products"] },
+        search: { type: "string", maxLength: 120 },
+        page: { type: "integer", minimum: 1, maximum: 10000 },
+      },
+      additionalProperties: false,
+    },
+    securitySchemes: oauthSecurity,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+  },
+  {
+    name: "trefil_inventory_snapshot",
+    description: "Consulta el inventario central por fuente y búsqueda. Solo lectura; requiere el permiso Inventario en Equipo.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        source: { type: "string", enum: ["todos", "wired", "mastershop", "alegra", "fisico"] },
+        search: { type: "string", maxLength: 120 },
+        page: { type: "integer", minimum: 1, maximum: 10000 },
+      },
+      additionalProperties: false,
+    },
+    securitySchemes: oauthSecurity,
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+  },
 ] as const;
 
 const staticScopeByTool: Record<string, string> = {
@@ -146,6 +176,24 @@ async function callOAuthTool(client: SupabaseClient, tool: string, args: Record<
       ? toolContent({ error: "El rol o los permisos de la cuenta no permiten programar esta tarea." }, true)
       : toolContent({ id: taskId, created: true });
   }
+  if (tool === "trefil_alegra_snapshot") {
+    const kind = typeof args.kind === "string" ? args.kind : "summary";
+    if (!["summary", "contacts", "invoices", "products"].includes(kind)) return toolContent({ error: "Tipo de consulta inválido." }, true);
+    const { data, error } = await client.rpc("alegra_snapshot", {
+      p_kind: kind, p_search: typeof args.search === "string" ? args.search.slice(0, 120) : "",
+      p_page: Number.isInteger(args.page) ? Math.max(1, Number(args.page)) : 1, p_page_size: 50,
+    });
+    return error ? toolContent({ error: "No se pudo consultar el histórico autorizado de Alegra." }, true) : toolContent(data);
+  }
+  if (tool === "trefil_inventory_snapshot") {
+    const source = typeof args.source === "string" ? args.source : "todos";
+    if (!["todos", "wired", "mastershop", "alegra", "fisico"].includes(source)) return toolContent({ error: "Fuente de inventario inválida." }, true);
+    const { data, error } = await client.rpc("central_inventory", {
+      p_source: source, p_search: typeof args.search === "string" ? args.search.slice(0, 120) : "",
+      p_page: Number.isInteger(args.page) ? Math.max(1, Number(args.page)) : 1,
+    });
+    return error ? toolContent({ error: "No se pudo consultar el inventario autorizado." }, true) : toolContent(data);
+  }
   return null;
 }
 
@@ -159,6 +207,8 @@ async function handleOAuthMcp(request: Request, client: SupabaseClient) {
   if (error || !data?.id) return response(body?.id, undefined, { code: -32001, message: "La cuenta no tiene acceso a asistentes de IA." });
   const profile = data as Profile;
   const allowed = new Set(profile.tools ?? []);
+  if (profile.permissions?.includes("alegra_read")) allowed.add("trefil_alegra_snapshot");
+  if (profile.permissions?.includes("inventory_view")) allowed.add("trefil_inventory_snapshot");
   if (method === "initialize") return response(body?.id, {
     protocolVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: "Trefil OS", version: "1.1.0" },
   });
