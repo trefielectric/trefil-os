@@ -23,11 +23,7 @@ begin
   end if;
   if path in ('/rpc/workforce_bootstrap_admin','/rpc/workforce_bootstrap_available') then return; end if;
   if not jornada.self_ready() then
-    if exists (
-      select from workforce.people p
-      where p.user_id=auth.uid() and p.active and p.removed_at is null
-        and p.access_role='admin' and workforce.has_permission(p,'access_manage')
-    ) then return; end if;
+    if (jornada.entry()->'capabilities') ?| array['access_manage','people_manage','roles_manage'] then return; end if;
     raise exception 'Abre Mi jornada y confirma tu plan antes de entrar.' using errcode='42501';
   end if;
 end $$;
