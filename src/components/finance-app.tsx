@@ -29,6 +29,7 @@ import { ReportsModule } from './reports-module';
 import { AlegraView } from './alegra-view';
 import { PublicTeam } from './public-workspace';
 import { WorkforceEmbedded } from './workforce-embedded';
+import { IntegratedSourcesPanel } from './integrated-sources-panel';
 import { type View, type Mutation, type ViewProps, visibleAccounts, periodTotals, cashSeries, obligations, kindLabels, roleLabels, dateLabel, canWrite, WORKSPACE_DATE as DEMO_DATE } from './view-helpers';
 
 const STORAGE_KEY=LOCAL_STORAGE_KEY;
@@ -316,7 +317,7 @@ export function FinanceApp() {
         {view!=='team'&&!publicCashDashboard&&<div className="context-bar"><div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div><div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
         {publicCashDashboard&&historicalWorkspace}
         {!guest&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.</p><a className="button button-primary" href={uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
-        {view==='overview'&&!guest&&<Overview {...props} period={period} go={go} onDetail={setDetail}/>}
+        {view==='overview'&&!guest&&<><IntegratedSourcesPanel allowAlegra={capabilities.includes('alegra_read')} allowInventory={capabilities.includes('inventory_view')}/><Overview {...props} period={period} go={go} onDetail={setDetail}/></>}
         {view==='transactions'&&!guest&&<TransactionsView {...props} period={period} search={search} onSearch={setSearch} onDetail={setDetail} onCreate={()=>openCash('operations')}/>}
         {view==='accounts'&&!guest&&<div className="hub" style={{minHeight:0,maxWidth:'100%',padding:'0 18px'}}><CashHistory expanded/><h2>Operación manual de este navegador</h2><p>Los registros locales se muestran aparte del histórico compartido.</p></div>}
         {view==='accounts'&&<CashModule

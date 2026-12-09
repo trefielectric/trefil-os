@@ -154,7 +154,7 @@ async function callOAuthTool(client: SupabaseClient, tool: string, args: Record<
   });
   if (tool === "trefil_system_status") return toolContent({
     server: "Trefil OS MCP", protocolVersion, authentication: "OAuth 2.1",
-    permissionSource: "Equipo y permisos", connected: ["Equipo", "Cargas documentales", "Inventarios documentales"],
+    permissionSource: "Equipo y permisos", connected: ["Equipo", "Cargas documentales", "Inventario central (consulta según permiso)", "Histórico Alegra (consulta según permiso)"],
     pendingAdapters: ["Finanzas", "Caja", "Ventas", "Deudas", "Agenda financiera", "Informes"],
   });
   if (tool === "trefil_workforce_today") {
