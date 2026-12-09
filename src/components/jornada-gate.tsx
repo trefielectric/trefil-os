@@ -116,6 +116,13 @@ function SessionGate({
       timer.current = setTimeout(() => void refresh(), 0);
     };
     const subscription = client?.auth.onAuthStateChange((event, session) => {
+      // Supabase may fall back to the configured Site URL when an older reset
+      // email contains a now-disallowed preview URL. Preserve the recovery
+      // session and move it into the dedicated password form.
+      if (event === "PASSWORD_RECOVERY" && path !== "/acceso") {
+        setTimeout(() => window.location.replace("/acceso/?recuperacion=1"), 0);
+        return;
+      }
       if (
         identity.current !== (session?.user.id ?? "") ||
         event === "SIGNED_OUT"
