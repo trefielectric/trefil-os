@@ -57,7 +57,9 @@ export async function signOut(client: SupabaseClient): Promise<void> {
 export async function requestRecovery(client: SupabaseClient, email: string): Promise<void> {
   if (typeof window === 'undefined') throw new AuthFlowError('browser_required', 'Abre la recuperación en el navegador.');
   // Build the redirect locally; never accept a user-supplied return URL.
-  const redirectTo = new URL('/acceso/?recuperacion=1', window.location.origin).href;
+  // Keep the recovery callback on the canonical public domain. This route is
+  // intentionally outside Equipo/Mi jornada's session gate.
+  const redirectTo = 'https://www.trefielectric.com/acceso/?recuperacion=1';
   const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo });
   if (error) throw failure(error);
 }

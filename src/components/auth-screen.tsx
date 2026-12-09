@@ -41,11 +41,20 @@ export function AuthScreen() {
     const client = getSupabaseClient(); if (!client) { setMode('signin'); return; }
     const version = ++requestVersion.current;
     try {
+      // A password reset only needs a valid Supabase session. MFA and
+      // membership checks resume after the new password has been saved.
+      if (recovery.current) {
+        const { data, error } = await client.auth.getSession();
+        if (!mounted.current || version !== requestVersion.current) return;
+        if (error) throw error;
+        setIdentity(null); setEnrollment(null); setMode('recovery_password');
+        if (data.session) setNotice('Enlace de recuperación verificado. Define tu nueva contraseña.');
+        return;
+      }
       const current = await readAuthContext(client);
       if (!mounted.current || version !== requestVersion.current) return;
       setIdentity(current);
-      if (!current) { recovery.current = false; setEnrollment(null); setMode('signin'); return; }
-      if (recovery.current && (current.assurance === 'aal2' || current.factors.length === 0)) { setMode('recovery_password'); return; }
+      if (!current) { setEnrollment(null); setMode('signin'); return; }
       if (current.assurance !== 'aal2') {
         setFactorId(previous => current.factors.some(factor => factor.id === previous) ? previous : current.factors[0]?.id ?? '');
         setMode(current.factors.length ? 'mfa_verify' : 'mfa_enroll'); return;
@@ -63,6 +72,8 @@ export function AuthScreen() {
   useEffect(() => {
     mounted.current = true;
     const params = new URLSearchParams(window.location.search);
+    recovery.current = params.get('recuperacion') === '1';
+    if (recovery.current) { setMode('recovery_password'); setNotice('Validando el enlace de recuperación…'); }
     if (params.get('nomina') === '1') setReturnTo('nomina');
     else if (params.get('equipo') === '1') setReturnTo('equipo');
     const client = getSupabaseClient();
@@ -71,7 +82,12 @@ export function AuthScreen() {
     // its auth lock is released; never log the event's session argument.
     const { data: { subscription } } = client.auth.onAuthStateChange(event => {
       if (event === 'PASSWORD_RECOVERY') { recovery.current = true; setError(''); setNotice('Enlace de recuperación verificado.'); }
-      if (event === 'SIGNED_OUT') { requestVersion.current++; recovery.current = false; setEnrollment(null); setIdentity(null); setMode('signin'); }
+      if (event === 'SIGNED_OUT') {
+        requestVersion.current++;
+        const callback = new URLSearchParams(window.location.search).get('recuperacion') === '1';
+        recovery.current = callback;
+        setEnrollment(null); setIdentity(null); setMode(callback ? 'recovery_password' : 'signin');
+      }
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => { void refreshRef.current(); }, 0);
     });
@@ -136,7 +152,7 @@ export function AuthScreen() {
         <button className="button button-primary" type="submit" disabled={!configuration.configured || busy}>{busy ? 'Verificando…' : 'Iniciar sesión'}<ArrowRight size={17} /></button>
       </form><button className="text-button" disabled={!configuration.configured || busy} onClick={() => { setMode('request_recovery'); setError(''); setNotice(''); }}>Recuperar mi cuenta</button><small>Las cuentas y los permisos se crean mediante un alta autorizada. No hay registro público.</small></>}
       {mode === 'request_recovery' && <><h2>Recupera el acceso.</h2><p>Recibirás un enlace seguro. No compartas ese enlace, contraseñas ni códigos.</p><form onSubmit={submitRecoveryRequest}><Field label="Correo de la cuenta"><input name="email" type="email" required autoComplete="email" disabled={busy} /></Field><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Solicitando…' : 'Enviar enlace de recuperación'}</button></form><button className="text-button" disabled={busy} onClick={() => { setMode('signin'); setError(''); setNotice(''); }}><ArrowLeft size={16} /> Volver al inicio de sesión</button></>}
-      {mode === 'recovery_password' && <><h2>Define una nueva contraseña.</h2><p>El enlace ya fue validado por Supabase. Usa una contraseña distinta y guárdala en tu administrador.</p><form onSubmit={submitPassword}><Field label="Nueva contraseña" hint="Mínimo 12 caracteres; se aplica además la política del proveedor."><input name="password" type="password" required minLength={12} autoComplete="new-password" disabled={busy} /></Field><Field label="Repetir nueva contraseña"><input name="confirmation" type="password" required minLength={12} autoComplete="new-password" disabled={busy} /></Field><button className="button button-primary" type="submit" disabled={busy}><KeyRound size={17} />{busy ? 'Actualizando…' : 'Actualizar contraseña'}</button></form></>}
+      {mode === 'recovery_password' && <><h2>Define una nueva contraseña.</h2><p>Escribe y confirma la nueva contraseña. El sistema verificará el acceso al guardarla.</p><form onSubmit={submitPassword}><Field label="Nueva contraseña" hint="Mínimo técnico de Supabase: 6 caracteres."><input name="password" type="password" required minLength={6} autoComplete="new-password" disabled={busy} /></Field><Field label="Repetir nueva contraseña"><input name="confirmation" type="password" required minLength={6} autoComplete="new-password" disabled={busy} /></Field><button className="button button-primary" type="submit" disabled={busy}><KeyRound size={17} />{busy ? 'Actualizando…' : 'Actualizar contraseña'}</button></form></>}
       {mode === 'mfa_verify' && identity && <><h2>Verifica tu identidad.</h2><p>Introduce directamente aquí el código de tu autenticador para {identity.email}. No lo envíes por chat.</p><form onSubmit={submitFactor}>{identity.factors.length > 1 && <Field label="Autenticador"><select value={factorId} onChange={event => setFactorId(event.target.value)} disabled={busy}>{identity.factors.map(factor => <option key={factor.id} value={factor.id}>{factor.name}</option>)}</select></Field>}<TotpField disabled={busy} /><button className="button button-primary" type="submit" disabled={busy || !factorId}><ShieldCheck size={17} />{busy ? 'Verificando…' : 'Verificar doble factor'}</button></form><small>Si perdiste el autenticador, contacta al administrador autorizado. Esta pantalla no elimina factores ni omite la verificación.</small></>}
       {mode === 'mfa_enroll' && identity && <><h2>Activa el doble factor.</h2><p>El acceso institucional requiere una segunda verificación antes de consultar permisos y operaciones.</p>{!enrollment ? <button className="button button-primary" disabled={busy} onClick={() => void perform(async () => { setEnrollment(await beginTotpEnrollment(clientOrThrow())); })}><ShieldCheck size={17} />{busy ? 'Preparando…' : 'Configurar autenticador'}</button> : <><div className="auth-qr"><img src={enrollment.qrCode} width={200} height={200} alt="QR privado para configurar Trefil OS en tu aplicación de autenticación" /></div><p>Escanea este QR con tu autenticador y escribe el código actual. El QR es privado: no lo captures ni compartas.</p><form onSubmit={submitFactor}><TotpField disabled={busy} /><button className="button button-primary" type="submit" disabled={busy}>{busy ? 'Verificando…' : 'Confirmar y activar doble factor'}</button></form><button className="text-button" disabled={busy} onClick={() => void perform(async () => { await cancelPendingEnrollment(clientOrThrow(), enrollment.factorId); setEnrollment(null); })}>Cancelar esta configuración</button></>}</>}
       {mode === 'identity' && identity && returnTo === 'equipo' && <><h2>Identidad verificada.</h2><p>Ya puedes volver a Equipo para gestionar a las personas autorizadas.</p><Link className="button button-primary" href="/equipo/">Volver a Equipo <ArrowRight size={16} /></Link></>}
