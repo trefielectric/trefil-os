@@ -144,13 +144,21 @@ export async function signInWithDocument(
     if(result.error)throw new WorkforceError("No se pudo abrir la sesión.");
     return;
   }
-  const email=(await documentIdentity(normalized)).authEmail;
-  const { error } = await client.auth.signInWithPassword({
-    email,
-    password,
+  const identity = await documentIdentity(normalized);
+  const { data, error } = await client.functions.invoke<{
+    access_token: string;
+    refresh_token: string;
+  }>("workforce-login", {
+    body: { email: identity.hash, password },
   });
-  if (error)
-    throw new WorkforceError("El correo, la cédula o la contraseña no son correctos.");
+  if (error || !data?.access_token || !data.refresh_token)
+    throw new WorkforceError(
+      error?.context?.status === 429
+        ? "Espera unos minutos antes de volver a intentar."
+        : "El correo, la cédula o la contraseña no son correctos.",
+    );
+  const result = await client.auth.setSession(data);
+  if (result.error) throw new WorkforceError("No se pudo abrir la sesión.");
 }
 
 export async function workforceRpc<T>(

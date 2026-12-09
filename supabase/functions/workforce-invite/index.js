@@ -2,6 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 const previewOrigin = "https://trefil-os-git-codex-finance-preview-administrativo914.vercel.app";
 const origins = new Set([
+  "https://trefielectric.com",
+  "https://www.trefielectric.com",
   previewOrigin,
   "https://trefil-os-git-main-administrativo914.vercel.app",
   "https://project-kmpca.vercel.app",
@@ -129,13 +131,20 @@ Deno.serve(async (request) => {
       });
       if (lookupError) return respond({ code: "access_unavailable" }, 502);
 
-      let userId = existing;
+      let userId = target.user_id ?? existing;
       if (userId) {
         const { error: updateError } = await admin.auth.admin.updateUserById(userId, {
           password: payload.password,
           email_confirm: true,
         });
         if (updateError) return respond({ code: "access_unavailable" }, 409);
+        if (existing && existing !== userId) {
+          const { error: orphanUpdateError } = await admin.auth.admin.updateUserById(existing, {
+            password: payload.password,
+            email_confirm: true,
+          });
+          if (orphanUpdateError) console.error("workforce orphan credential sync", orphanUpdateError.message);
+        }
       } else {
         const { data: created, error: createError } = await admin.auth.admin.createUser({
           email: emailFor(target.identifier_hash),

@@ -1,6 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.119.0";
 
 const origins = new Set([
+  "https://trefielectric.com",
+  "https://www.trefielectric.com",
   "https://project-kmpca.vercel.app",
   "https://trefil-os-git-main-administrativo914.vercel.app",
   "https://trefil-os-git-codex-finance-preview-administrativo914.vercel.app",
@@ -44,7 +46,7 @@ Deno.serve(async (request) => {
     const { email, password } = await request.json();
     if (
       typeof email !== "string" ||
-      !email.includes("@") ||
+      (!email.includes("@") && !/^[0-9a-f]{64}$/i.test(email)) ||
       email.length > 254 ||
       typeof password !== "string" ||
       !password ||
