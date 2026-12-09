@@ -337,7 +337,7 @@ export function FinanceApp() {
         {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
         {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
         {view==='sales'&&<SalesModule {...props}/>} 
-        {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
+        {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} historicalPaymentsError={loadedPayments?.error} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
         {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
           <p>{loadedPayments.error}</p><button type="button" onClick={retryHistoricalPayments}>Reintentar Control de pagos</button>
         </div>}

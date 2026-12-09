@@ -50,6 +50,7 @@ export interface DebtsModuleProps extends ViewProps {
   reports?: ReactNode;
   onOpenCash?: () => void;
   historicalPayments?: HistoricalPaymentsContext;
+  historicalPaymentsError?: string;
 }
 type DebtCategory = 'entities' | 'investors' | 'suppliers' | 'recurring';
 type DebtTab = 'portfolio' | 'documents' | 'payments' | 'calendar' | 'close' | 'reports' | 'integrations';
@@ -323,7 +324,7 @@ export function DebtsModule(props: DebtsModuleProps) {
   const [month, setMonth] = useState(todayBogota().slice(0, 7));
   const prefix = useId();
   const historical = props.historicalPayments;
-  const historicalSource = historical && (selectedSource ?? (guest ? 'historical' : 'operation')) === 'historical'
+  const historicalSource = historical && (selectedSource ?? 'historical') === 'historical'
     ? historical : null;
   const historicalMonth = historicalSource?.snapshot.months.find(row => row.month === historicalSource.month);
   const category = selectedCategory ?? (historicalSource ? 'suppliers' : 'entities');
@@ -434,6 +435,18 @@ export function DebtsModule(props: DebtsModuleProps) {
           </button>
         </div>
       )}
+      {historical && !historicalSource && <Notice>
+        <FileCheck2 size={17} />
+        <p>
+          Ya está precargado el corte documental de Control de pagos 2026: préstamos, inversionistas,
+          saldos de proveedores y compromisos recurrentes. Al abrir Deudas se muestra primero esta base;
+          los pagos nuevos se registran una sola vez en Caja y luego se concilian aquí.
+        </p>
+      </Notice>}
+      {props.historicalPaymentsError && <Notice warning>
+        <AlertTriangle size={17} />
+        <p>{props.historicalPaymentsError}</p>
+      </Notice>}
       {!historicalSource && <Notice>
         <ShieldCheck size={17} />
         <p>

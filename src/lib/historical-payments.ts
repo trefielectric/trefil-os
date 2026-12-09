@@ -94,7 +94,7 @@ export async function loadHistoricalPayments(guest: boolean): Promise<Historical
     snapshot = data;
   }
 
-  if (snapshot === null) return null;
+  if (snapshot === null) throw new Error("No se encontró el corte de Control de pagos para este perfil. Revisa que tenga permiso de Deudas.");
   if (snapshot.version !== 1 || snapshot.year !== 2026 || !Array.isArray(snapshot.months) ||
     !snapshot.months.every((row) => Number.isInteger(row.month) && row.month >= 1 && row.month <= 12 &&
       row.totals && Array.isArray(row.debts) && Array.isArray(row.providers) && Array.isArray(row.obligations) && Array.isArray(row.notes))) {
