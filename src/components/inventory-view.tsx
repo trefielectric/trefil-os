@@ -140,40 +140,14 @@ function WarehouseField({props,label='Bodega',name='warehouseId'}:{props:ViewPro
 function ItemField({props,type,name='itemId'}:{props:ViewProps;type:InventoryType;name?:string}) {return <Field label="Referencia del inventario"><select name={name} defaultValue="" required><option value="">Selecciona una referencia</option>{inventory.getInventoryState(props.state).items.filter(row=>row.active&&row.inventoryType===type).map(row=><option key={row.id} value={row.id}>{row.code} · {row.description}</option>)}</select></Field>;}
 function QuantityField({label='Cantidad',name='quantity'}:{label?:string;name?:string}) {return <Field label={label}><input name={name} inputMode="decimal" placeholder="Sin informar" required/><small>Vacío no equivale a cero. Máximo seis decimales; unidades enteras cuando aplique.</small></Field>;}
 
-function familySkuPrefix(category:string,description:string):string {
-  const source=`${category} ${description}`.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleUpperCase('es-CO');
-  const rules:[RegExp,string][]=[
-    [/ALAMBRE\\s+FORRADO/,'ALF'],[/ALAMBRE\\s+DESNUDO/,'ALD'],[/ALAMBRE\\s+ALUMINIO/,'ALU'],
-    [/ACSR/,'ACSR'],[/MERCURY/,'MER'],[/DUPLEX/,'DUP'],[/CHATARRA/,'CHA'],
-    [/MATERIA\\s+PRIMA/,'MP'],[/INSUMOS?/,'INS'],[/PRODUCTO\\s+TERMINADO/,'PT'],
-    [/CABLE\\s+ENCAUCHETADO|ENCAUCHETADO/,'ENC'],[/ACTIVO|MAQUINARIA/,'ACT']
-  ];
-  for(const [pattern,prefix] of rules)if(pattern.test(source))return prefix;
-  const words=(category||description).normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleUpperCase('es-CO').match(/[A-Z0-9]+/g)??[];
-  const meaningful=words.filter(word=>!['PRODUCTO','PRODUCTOS','REFERENCIA','ITEM','GRUPO','FAMILIA','DE','DEL','LA','EL'].includes(word));
-  if(!meaningful.length)return 'ITM';
-  return meaningful.length===1?meaningful[0].slice(0,4):meaningful[0].slice(0,2)+meaningful[1].slice(0,1);
-}
-function suggestedCatalogSku(items:InventoryItem[],type:InventoryType,category:string,description:string):string {
-  const family=items.filter(item=>item.inventoryType===type&&item.category.trim().toLocaleLowerCase('es-CO')===category.trim().toLocaleLowerCase('es-CO'));
-  const numericCodes=family.map(item=>item.code.toLocaleUpperCase('es-CO').match(/^([A-Z][A-Z0-9-]*?)(\\d{2,})$/)).filter((match):match is RegExpMatchArray=>!!match);
-  const prefix=numericCodes.length?numericCodes[numericCodes.length-1][1]:familySkuPrefix(category,description);
-  const matching=numericCodes.filter(match=>match[1]===prefix);
-  const width=Math.max(3,...matching.map(match=>match[2].length));
-  let sequence=matching.reduce((max,match)=>Math.max(max,Number(match[2])),0)+1;
-  let candidate=`${prefix}${String(sequence).padStart(width,'0')}`;
-  while(items.some(item=>item.code.toLocaleUpperCase('es-CO')===candidate.toLocaleUpperCase('es-CO'))){sequence+=1;candidate=`${prefix}${String(sequence).padStart(width,'0')}`;}
-  return candidate;
-}
 function CatalogForm(props:OperationProps) {
   const form=useInventoryForm(props);const isAsset=props.inventoryType==='asset';
   const items=inventory.getInventoryState(props.state).items;
   const families=[...new Map(items.filter(item=>item.inventoryType===props.inventoryType).map(item=>[item.category.trim().toLocaleLowerCase('es-CO'),item.category.trim()])).values()].filter(Boolean).sort((a,b)=>a.localeCompare(b,'es-CO'));
-  const [description,setDescription]=useState('');const [category,setCategory]=useState('');
-  const sku=suggestedCatalogSku(items,props.inventoryType,category,description);
-  return <form className="inventory-form" onSubmit={event=>form.submit(event,(state,data)=>inventory.createInventoryItem(state,{code:sku,description:value(data,'description'),inventoryType:props.inventoryType,category:value(data,'category'),unit:(isAsset||props.inventoryType==='finished'?'unit':value(data,'unit')) as InventoryUnit,active:true,...(isAsset?{condition:value(data,'condition'),serial:value(data,'serial')||undefined,unitValue:decimal(value(data,'unitValue')),photo:RequireProof(form.proof)}:{})},props.actor),'Referencia registrada. No se incorporaron existencias ni se generó un pago.')}>
-    <Notice><Boxes size={17}/><p>El SKU se propone automáticamente con el patrón de la familia y el siguiente consecutivo libre. Puedes elegir una familia existente o escribir una nueva. Crear el catálogo no crea stock; la ubicación y cantidad se documentan al registrar el ORIGEN o una entrada válida.</p></Notice><FormError message={form.error}/>
-    <div className="inventory-form-grid"><Field label="Código SKU sugerido"><input name="code" value={sku} readOnly aria-live="polite"/></Field><Field label="Descripción"><input name="description" required placeholder="Nombre completo del producto o activo" value={description} onChange={event=>setDescription(event.target.value)}/></Field><Field label="Familia o grupo"><input name="category" required list="inventory-family-suggestions" placeholder="Elige una sugerencia o escribe una familia nueva" value={category} onChange={event=>setCategory(event.target.value)}/><datalist id="inventory-family-suggestions">{families.map(family=><option key={family} value={family}/>)}</datalist><small>Las sugerencias pertenecen a este inventario; un nombre nuevo se guarda como familia nueva.</small></Field>{isAsset||props.inventoryType==='finished'?<Field label="Unidad de medida"><input value="Unidades enteras" readOnly/></Field>:<Field label="Unidad de medida"><select name="unit" defaultValue="" required><option value="">Selecciona la unidad</option>{(Object.keys(UNIT_NAME) as InventoryUnit[]).map(unit=><option key={unit} value={unit}>{UNIT_NAME[unit]}</option>)}</select></Field>}{isAsset&&<><Field label="Serial, cuando exista"><input name="serial" placeholder="Sin serial si el activo no lo tiene"/></Field><Field label="Estado o condición"><input name="condition" required placeholder="Condición observada del activo"/></Field><Field label="Valor del activo COP"><input name="unitValue" inputMode="decimal" placeholder="Sin informar" required/></Field></>}</div>
+  const [category,setCategory]=useState('');
+  return <form className="inventory-form" onSubmit={event=>form.submit(event,(state,data)=>inventory.createInventoryItem(state,{code:value(data,'code'),description:value(data,'description'),inventoryType:props.inventoryType,category:value(data,'category'),unit:(isAsset||props.inventoryType==='finished'?'unit':value(data,'unit')) as InventoryUnit,active:true,...(isAsset?{condition:value(data,'condition'),serial:value(data,'serial')||undefined,unitValue:decimal(value(data,'unitValue')),photo:RequireProof(form.proof)}:{})},props.actor),'Referencia registrada. No se incorporaron existencias ni se generó un pago.')}>
+    <Notice><Boxes size={17}/><p>El código SKU se ingresa manualmente. Puedes elegir una familia existente o escribir una nueva. Crear el catálogo no crea stock; la ubicación y cantidad se documentan al registrar el ORIGEN o una entrada válida.</p></Notice><FormError message={form.error}/>
+    <div className="inventory-form-grid"><Field label="Código SKU"><input name="code" required placeholder="Ingresa el código de la referencia"/></Field><Field label="Descripción"><input name="description" required placeholder="Nombre completo del producto o activo"/></Field><Field label="Familia o grupo"><input name="category" required list="inventory-family-suggestions" placeholder="Elige una sugerencia o escribe una familia nueva" value={category} onChange={event=>setCategory(event.target.value)}/><datalist id="inventory-family-suggestions">{families.map(family=><option key={family} value={family}/>)}</datalist><small>Las sugerencias pertenecen a este inventario; un nombre nuevo se guarda como familia nueva.</small></Field>{isAsset||props.inventoryType==='finished'?<Field label="Unidad de medida"><input value="Unidades enteras" readOnly/></Field>:<Field label="Unidad de medida"><select name="unit" defaultValue="" required><option value="">Selecciona la unidad</option>{(Object.keys(UNIT_NAME) as InventoryUnit[]).map(unit=><option key={unit} value={unit}>{UNIT_NAME[unit]}</option>)}</select></Field>}{isAsset&&<><Field label="Serial, cuando exista"><input name="serial" placeholder="Sin serial si el activo no lo tiene"/></Field><Field label="Estado o condición"><input name="condition" required placeholder="Condición observada del activo"/></Field><Field label="Valor del activo COP"><input name="unitValue" inputMode="decimal" placeholder="Sin informar" required/></Field></>}</div>
     {isAsset&&<InventoryProofInput photo label="Fotografía obligatoria del activo" onChange={form.setProof} onBusy={form.setBusy}/>}
     <FormFooter onClose={props.onClose} busy={form.busy} label="Guardar referencia"/>
   </form>;
