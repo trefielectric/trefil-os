@@ -11,6 +11,7 @@ import { todayBogota } from "@/lib/finance";
 import { Modal } from "./ui";
 import { loadCompanyCash } from "./cash-history";
 import type { HistoricalCashSnapshot } from "@/lib/historical-cash";
+import { relatedCards, canOrder } from "@/lib/commercial-directory";
 import "./commercial.css";
 
 type Person = {
@@ -276,7 +277,10 @@ function List<T>({
   return (
     <>
       {items.length ? (
-        <small>{count(items.length)} resultados</small>
+        <small>
+          {count(items.length)}{" "}
+          {items.length === 1 ? "resultado" : "resultados"}
+        </small>
       ) : (
         <p>Sin coincidencias en los registros disponibles.</p>
       )}
@@ -526,6 +530,7 @@ export function CommercialWorkspace() {
   const r = d.rights,
     p = d.customers.find((c) => c.key === page.id),
     o = d.orders.find((x) => x.id === page.id);
+  const related = p ? relatedCards(d.customers, p) : [];
   const person = (id: string) =>
     d.customers.find((c) => c.key === id)?.name || "Ficha vinculada";
   const orderRow = (x: Order) => (
@@ -668,7 +673,9 @@ export function CommercialWorkspace() {
                   .join(" · ")}
               >
                 <button onClick={() => go("clientes", c.key)}>
-                  Ver ficha y vender
+                  {canOrder(c.status)
+                    ? "Ver ficha y vender"
+                    : "Consultar ficha inactiva"}
                 </button>
               </Row>
             )}
@@ -695,10 +702,28 @@ export function CommercialWorkspace() {
               .join(" · ")}
           >
             <div className="cw-actions">
-              {create(p.key)}
+              {canOrder(p.status) ? (
+                create(p.key)
+              ) : (
+                <p>Ficha inactiva. Puedes consultar su actividad.</p>
+              )}
               <button onClick={() => go("clientes")}>Volver a clientes</button>
             </div>
           </Card>
+          {related.length > 0 && (
+            <Card
+              title="Otras fichas con el mismo documento"
+              sub="Compara los datos y abre la ficha que necesitas. Cada una conserva sus pedidos y saldos."
+            >
+              {related.map((c) => (
+                <Row key={c.key} title={c.name} sub={customerDetail(c)}>
+                  <button onClick={() => go("clientes", c.key)}>
+                    Consultar ficha de {c.origin}
+                  </button>
+                </Row>
+              ))}
+            </Card>
+          )}
           <Activity
             key={p.key}
             p={p}
@@ -1284,6 +1309,7 @@ function Composer({
         : [],
     );
   const person = d.customers.find((c) => c.key === customer);
+  const otherCards = person ? relatedCards(d.customers, person) : [];
   const official = (p: Product) =>
     d.prices.find(
       (t) =>
@@ -1325,11 +1351,32 @@ function Composer({
         </Row>
       ) : (
         <Picker
-          items={d.customers}
+          items={d.customers.filter((c) => canOrder(c.status))}
           label="Cliente por nombre o documento"
           detail={customerDetail}
           select={(p) => C(p.key)}
         />
+      )}
+      {otherCards.length > 0 && (
+        <details>
+          <summary>
+            Hay otras fichas con este documento. Comprueba dónde registrar la
+            venta.
+          </summary>
+          {otherCards.map((c) => (
+            <Row key={c.key} title={c.name} sub={customerDetail(c)}>
+              {canOrder(c.status) && (
+                <button type="button" onClick={() => C(c.key)}>
+                  Usar ficha de {c.origin}
+                </button>
+              )}
+            </Row>
+          ))}
+          <p>
+            Si cambias de ficha, verifica de nuevo la tarifa de las líneas que
+            ya agregaste.
+          </p>
+        </details>
       )}
       {lines.map(({ p, qty, price }) => (
         <section key={p.key} className="cw-line">
@@ -1417,7 +1464,10 @@ function Composer({
         Se guardará para el equipo. La reserva y el despacho se confirman por
         separado.
       </p>
-      <button className="primary" disabled={!person || !lines.length}>
+      <button
+        className="primary"
+        disabled={!person || !canOrder(person.status) || !lines.length}
+      >
         Guardar {initial.stage === "quote" ? "cotización" : "pedido"}
       </button>
     </form>
