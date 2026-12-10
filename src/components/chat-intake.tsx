@@ -103,17 +103,19 @@ export function useData<T>(
 }
 
 export function Frame(
-  { title, section, children }: {
+  { title, section, children, embedded = false }: {
     title: string;
     section: "files" | "inventory";
     children: ReactNode;
+    embedded?: boolean;
   },
 ) {
   const guest = useContext(PublicWorkspace);
   const entry = guest ? "" : privateEntry;
+  const Container = embedded ? "section" : "main";
   return (
-    <main className="hub">
-      <header className="hub-head">
+    <Container className={embedded ? "hub inventory-catalog-embedded" : "hub"}>
+      {!embedded && <header className="hub-head">
         <div>
           <a href="/">Trefil OS</a>
           <h1>{title}</h1>
@@ -135,9 +137,9 @@ export function Frame(
               </>
             )}
         </nav>
-      </header>
+      </header>}
       {children}
-    </main>
+    </Container>
   );
 }
 export function Pages(

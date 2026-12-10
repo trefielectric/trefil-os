@@ -32,7 +32,7 @@ function newestBatch(batches: Batch[], type: InventoryType) {
     matches[0];
 }
 
-export function InventoryCatalog() {
+export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const guest = useContext(PublicWorkspace);
   const [type, setType] = useState<InventoryType>("producto_terminado");
   const [view, setView] = useState<"items" | "warehouses">("items");
@@ -87,7 +87,7 @@ export function InventoryCatalog() {
 
   const itemCount = rows.data?.total ?? batch?.total ?? 0;
   return (
-    <Frame title="Inventarios" section="inventory">
+    <Frame title="Inventarios" section="inventory" embedded={embedded}>
       <p className="inventory-catalog-lead">
         Cinco catálogos de artículos. Las cantidades se registran por separado en cada bodega.
       </p>
