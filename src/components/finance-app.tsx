@@ -341,7 +341,7 @@ export function FinanceApp() {
         {needsHistoricalPayments&&guest&&loadedPayments&&!loadedPayments.snapshot&&!loadedPayments.error&&
           <p className="panel" style={{padding:16}}>El corte de Control de pagos 2026 está pendiente de publicación para visitantes.</p>}
         {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
-        {view==='inventory'&&<InventoryCatalog embedded/>}}
+        {view==='inventory'&&<InventoryCatalog embedded/>}
         {view==='sales'&&<SalesModule {...props}/>} 
         {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} historicalPaymentsError={loadedPayments?.error} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
         {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
