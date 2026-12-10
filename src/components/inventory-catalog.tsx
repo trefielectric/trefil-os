@@ -3,7 +3,7 @@
 import { useContext, useMemo, useState } from "react";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
 import { Failure, Frame, Pages, useData } from "./chat-intake";
-import type { Batch, Row, Snapshot } from "./chat-intake";
+import type { Batch } from "./chat-intake";
 
 const TYPES = [
   { id: "producto_terminado", name: "Producto terminado" },
@@ -128,13 +128,13 @@ export function InventoryCatalog() {
                             <tr><th>SKU</th><th>Ítem</th><th>Familia</th><th>Presentación</th><th>Estado del código</th></tr>
                           </thead>
                           <tbody>
-                            {rows.data.items.map((row: Row) => (
+                            {rows.data.items.map((row: CatalogItem) => (
                               <tr key={row.id}>
                                 <td><strong>{row.documented_code || "Pendiente"}</strong></td>
-                                <td>{row.reference || row.category || "Sin descripción"}{row.variant && <small>{row.variant}</small>}</td>
-                                <td>{row.family || row.category || "—"}</td>
+                                <td>{row.reference || "Sin descripción"}{row.variant && <small>{row.variant}</small>}</td>
+                                <td>{row.family || "—"}</td>
                                 <td>{row.presentation_unit || "—"}</td>
-                                <td>{String((row as Row & { sku_status?: string }).sku_status || (row.documented_code ? "Documentado" : "Requiere código"))}</td>
+                                <td>{String(row.sku_status || (row.documented_code ? "Documentado" : "Requiere código"))}</td>
                               </tr>
                             ))}
                           </tbody>
