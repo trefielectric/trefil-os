@@ -2,7 +2,8 @@
 
 import { useContext, useMemo, useState } from "react";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
-import { Batch, Failure, Frame, Pages, Row, Snapshot, useData } from "./chat-intake";
+import { Failure, Frame, Pages, useData } from "./chat-intake";
+import type { Batch, Row, Snapshot } from "./chat-intake";
 
 const TYPES = [
   { id: "producto_terminado", name: "Producto terminado" },
@@ -128,7 +129,7 @@ export function InventoryCatalog() {
                 {["Bodega principal", "Bodega despachos"].map((name) => (
                   <article key={name}>
                     <h3>{name}</h3>
-                    <p>{itemCount.toLocaleString("es-CO")} referencias disponibles para organizar en esta bodega.</p>
+                    <p>Cada ítem puede estar asociado a esta bodega. Las cantidades se registran por separado.</p>
                     <ul>
                       <li>Inventario de inicio</li>
                       <li>Inventario de cierre</li>
