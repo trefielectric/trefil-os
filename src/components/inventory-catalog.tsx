@@ -100,20 +100,16 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
       ) : (
         <>
           <nav className="inventory-catalog-types" aria-label="Tipos de inventario">
-            {TYPES.map((item) => {
-              const source = newestBatch(batches.data ?? [], item.id);
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={type === item.id}
-                  onClick={() => selectType(item.id)}
-                >
-                  <strong>{item.name}</strong>
-                  <span>{(source?.total ?? 0).toLocaleString("es-CO")} ítems</span>
-                </button>
-              );
-            })}
+            {TYPES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={type === item.id}
+                onClick={() => selectType(item.id)}
+              >
+                <strong>{item.name}</strong>
+              </button>
+            ))}
           </nav>
           <section className="inventory-catalog-panel">
             <header className="inventory-catalog-heading">
