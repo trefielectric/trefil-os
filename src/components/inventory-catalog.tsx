@@ -48,6 +48,7 @@ export function InventoryCatalog() {
     () => batches.data ? newestBatch(batches.data, type) : undefined,
     [batches.data, type],
   );
+  const families = useData<string[]>("inventory_catalog_families", { p_inventory_type: type }, !guest);
   const rows = useData<CatalogSnapshot>(
     "inventory_catalog_snapshot",
     { p_inventory_type: type, p_warehouse_id: warehouseId || null, p_search: search, p_page: page },
@@ -135,7 +136,7 @@ export function InventoryCatalog() {
                 <form className="inventory-catalog-dialog" onSubmit={createItem}>
                   <h3>Crear ítem · {TYPES.find((item) => item.id === type)?.name}</h3>
                   <p>El sistema asignará el siguiente SKU disponible según la familia elegida. Puedes escribir una familia nueva.</p>
-                  <label>Familia o grupo<input name="family" required maxLength={120} placeholder="Ej. Cable dúplex" autoComplete="off" /></label>
+                  <label>Familia o grupo<input name="family" list="inventory-families" required maxLength={120} placeholder="Elige una sugerida o escribe una nueva" autoComplete="off" /><datalist id="inventory-families">{(families.data ?? []).map((family) => <option value={family} key={family} />)}</datalist></label>
                   <label>Descripción del ítem<input name="reference" required maxLength={220} placeholder="Nombre o referencia" /></label>
                   <label>Variante, si aplica<input name="variant" maxLength={160} placeholder="Calibre, color, presentación…" /></label>
                   <label>Presentación o unidad<input name="unit" required maxLength={80} placeholder="m, kg, unidad, bolsa…" /></label>
