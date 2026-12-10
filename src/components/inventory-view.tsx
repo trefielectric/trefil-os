@@ -144,7 +144,7 @@ function familySkuPrefix(category:string,description:string):string {
   const source=`${category} ${description}`.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLocaleUpperCase('es-CO');
   const rules:[RegExp,string][]=[
     [/ALAMBRE\\s+FORRADO/,'ALF'],[/ALAMBRE\\s+DESNUDO/,'ALD'],[/ALAMBRE\\s+ALUMINIO/,'ALU'],
-    [/ACSR/,'ACSR'],[/MERCURY/,'MER'],[/DUPLEX|DUPLEX/,'DUP'],[/CHATARRA/,'CHA'],
+    [/ACSR/,'ACSR'],[/MERCURY/,'MER'],[/DUPLEX/,'DUP'],[/CHATARRA/,'CHA'],
     [/MATERIA\\s+PRIMA/,'MP'],[/INSUMOS?/,'INS'],[/PRODUCTO\\s+TERMINADO/,'PT'],
     [/CABLE\\s+ENCAUCHETADO|ENCAUCHETADO/,'ENC'],[/ACTIVO|MAQUINARIA/,'ACT']
   ];
