@@ -23,8 +23,9 @@ const count = new Intl.NumberFormat('es-CO');
 const amount = (value: number | null) => value === null ? 'Sin dato' : cop.format(value);
 
 export function HistoricalCashWorkspace({
-  view, month, onMonthChange, onNavigate, snapshot, error, retry,
+  view, month, onMonthChange, onNavigate, snapshot, error, retry, internal=false,
 }: {
+  internal?: boolean;
   view: HistoricalCashView;
   month: number;
   onMonthChange: (month: number) => void;
@@ -58,13 +59,13 @@ export function HistoricalCashWorkspace({
     <div className="hub panel cash-dashboard">
       <div className="hub-filters">
         <label>
-          Mes del histórico
+          Mes del libro
           <select value={month} onChange={event => onMonthChange(Number(event.target.value))}>
             {view === 'transactions' && <option value={0}>Todos los meses</option>}
             {HISTORICAL_CASH_MONTHS.map((label, index) => <option key={label} value={index + 1}>{label} 2026</option>)}
           </select>
         </label>
-        {view === 'accounts' && <a href="#archivos-caja">Ver Excel originales</a>}
+        {view === 'accounts' && !internal && <a href="#archivos-caja">Ver Excel originales</a>}
       </div>
 
       {view === 'overview' && (
@@ -123,7 +124,7 @@ export function HistoricalCashWorkspace({
             <p><strong>{closeLabel}</strong> · {amount(close)}</p>
             {month === 11 && <p>En noviembre solo hay libros de Caja. El saldo de Ventas / Nequi está pendiente de revisión.</p>}
           </section>
-          <PublicCashFiles />
+          {internal ? <a href="/cargas/?ingresar=1#caja-historica">Consultar soportes de Caja</a> : <PublicCashFiles />}
         </>
       )}
 

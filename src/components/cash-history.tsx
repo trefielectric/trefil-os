@@ -17,7 +17,7 @@ const money = (n: number | null) =>
         maximumFractionDigits: 3,
       }).format(n);
 const filename = "CorteCaja202611.json";
-async function loadHistory() {
+export async function loadCompanyCash() {
   const client = getSupabaseClient();
   if (!client) throw Error("Sin conexión institucional.");
   async function read(id: string | null, offset: number) {
@@ -77,7 +77,7 @@ export function CashHistory({
     if (!open || snapshot) return;
     let live = true;
     setError("");
-    const request = publicData ? loadHistoricalCash() : loadHistory();
+    const request = publicData ? loadHistoricalCash() : loadCompanyCash();
     request
       .then((d) => {
         if (live) setData(d);

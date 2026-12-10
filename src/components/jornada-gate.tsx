@@ -214,7 +214,7 @@ function SessionGate({
       <JornadaPanel key={subject} onChange={refresh} personal={personal} />
     );
   return (
-    <JornadaPermissions.Provider value={capabilities}>
+    <JornadaPermissions.Provider key={subject} value={capabilities}>
       <a className="jrn-shortcut" href="/usuario/">
         <CalendarClock size={17} />
         Mi jornada{unread > 0 ? " · " + unread + " alertas" : ""}

@@ -1,0 +1,252 @@
+.cw {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: #17354a;
+  line-height: 1.48;
+  text-align: left;
+}
+.cw * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.cw h2 {
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 0 0 6px;
+}
+.cw p,
+.cw small {
+  color: #526a7b;
+  margin: 3px 0 9px;
+  font-size: 14px;
+  line-height: 1.5;
+  display: block;
+  overflow-wrap: anywhere;
+}
+.cw strong,
+.cw b {
+  overflow-wrap: anywhere;
+}
+.cw-card,
+.cw-metrics button {
+  background: #fff;
+  border: 1px solid #dce5ec;
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 3px 12px #1b385509;
+}
+.cw-actions,
+.cw-row {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.cw-row {
+  justify-content: space-between;
+  padding: 14px 0;
+  border-top: 1px solid #e1e9ef;
+  margin-top: 10px;
+  font-size: 15px;
+}
+.cw-row > div:first-child {
+  flex: 1 1 240px;
+}
+.cw button,
+.cw a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  border: 1px solid #cbdbe5;
+  background: white;
+  color: #163c58;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  padding: 9px 15px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.cw button:hover,
+.cw a:hover {
+  background: #e9f6f6;
+  color: #15485a;
+}
+.cw button[aria-current="page"],
+.cw .primary {
+  background: #0b526c;
+  color: white;
+  border-color: #0b526c;
+}
+.cw .primary:hover {
+  background: #0d6479;
+  color: white;
+}
+.cw button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cw :focus-visible {
+  outline: 3px solid #117c95;
+  outline-offset: 2px;
+}
+.cw-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.cw-metrics button {
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+  align-content: start;
+  gap: 6px;
+  padding: 18px;
+}
+.cw-metrics b {
+  font-size: clamp(20px, 2vw, 28px);
+  line-height: 1.2;
+}
+.cw-metrics small {
+  margin: 0;
+  font-weight: 500;
+}
+.cw form,
+.cw fieldset {
+  display: grid;
+  gap: 16px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.cw label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cw input:not([type="checkbox"]),
+.cw select {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid #b8cad5;
+  color: #14324a;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 16px;
+  margin: 4px 0 8px;
+}
+.cw .cw-check {
+  display: flex;
+  align-items: flex-start;
+  font-weight: 500;
+  gap: 10px;
+}
+.cw-check input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  margin: 2px 0;
+}
+.cw-picker > div {
+  display: grid;
+  max-height: 174px;
+  overflow: auto;
+  border: 1px solid #d9e7ed;
+  border-radius: 10px;
+}
+.cw-picker button {
+  display: block;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #e1ebef;
+  border-radius: 0;
+}
+.cw-picker small,
+.cw-row small {
+  margin: 2px 0;
+}
+.cw-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.cw-line,
+.cw .cw-success,
+.cw [role="alert"] {
+  padding: 14px;
+  background: #edf6f8;
+  border-radius: 10px;
+}
+.cw [role="alert"] {
+  color: #8d3217;
+  background: #fff1df;
+}
+.cw .cw-success {
+  background: #def5ec;
+  color: #00684b;
+}
+@media (max-width: 650px) {
+  .cw-card {
+    padding: 15px;
+  }
+  .cw-grid {
+    grid-template-columns: 1fr;
+  }
+  .cw-actions button,
+  .cw-actions a {
+    flex: auto;
+  }
+  .cw-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media print {
+  .app-shell:has(.cw)
+    :is(
+      .sidebar,
+      .topbar,
+      .page-heading,
+      .page-footer,
+      .demo-bar,
+      .context-bar,
+      .cw-actions,
+      .cw-success,
+      .jrn-shortcut
+    ),
+  .cw button {
+    display: none !important;
+  }
+  .app-shell:has(.cw),
+  .app-shell:has(.cw) .main-shell {
+    display: block !important;
+    margin: 0 !important;
+    width: auto !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+}
+.cw + .cw,
+.cw-cash {
+  margin-top: 18px;
+}
+.cw {
+  margin-bottom: 18px;
+}
+.cw form button {
+  white-space: normal;
+}
+.cw input[type="checkbox"] {
+  appearance: auto;
+}
+.cw summary {
+  cursor: pointer;
+  color: #095e70;
+  font-weight: 650;
+  margin: 6px 0;
+}

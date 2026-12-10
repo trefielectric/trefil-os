@@ -74,12 +74,13 @@ const field = (form: FormData, key: string) =>
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : "La operación no se pudo completar.";
 
-export function CentralInventory() {
+export function CentralInventory({embedded=false}:{embedded?:boolean}={}) {
+  const Container=embedded?"section":"main";
   const guest=useContext(PublicWorkspace);
   const [identity, setIdentity] = useState<string | null | undefined>(
     undefined,
   );
-  const [source, setSource] = useState<Source>("todos");
+  const [source, setSource] = useState<Source>(embedded?"fisico":"todos");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -282,10 +283,10 @@ export function CentralInventory() {
   }
   const configuration = publicSupabaseConfiguration();
   return (
-    <main className="hub">
+    <Container className="hub">
       <header className="hub-head">
         <div>
-          <a href="/#inventarios">Volver a Inventarios</a>
+          {!embedded&&<a href="/#inventarios">Volver a Inventarios</a>}
           <h1>Inventario central</h1>
           <p>Trefil Electric · Wired Colombia</p>
           <a href={guest?"/inventario-central/documentos/":"/inventario-central/documentos/?ingresar=1"}>Ver inventarios documentales</a>
@@ -702,6 +703,6 @@ export function CentralInventory() {
           )}
         </>
       )}
-    </main>
+    </Container>
   );
 }

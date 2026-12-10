@@ -32,7 +32,18 @@ async function setup() {
   `);
   const files = (await readdir(new URL('../supabase/migrations/', import.meta.url))).filter(f => f.endsWith('.sql')).sort();
   assert.ok(files.length >= 2, 'Versioned schema and storage migrations exist');
-  for (const file of files) await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8'));
+  for (const file of files) {
+    const sql = await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8');
+    // This data migration expects an existing administrator. Supply that
+    // prerequisite only in the isolated database, without a login.
+    if (file.endsWith('_assign_creator_profile_to_owner.sql')) {
+      const owner = sql.match(/owner_id uuid := '([0-9a-f-]+)'/)?.[1];
+      assert.ok(owner);
+      await db.query(`insert into workforce.people(id,email,identifier_hash,identifier_last_four,full_name,job_title,area,access_role)
+        values($1,'migration@example.test',repeat('e',64),'9999','Perfil de prueba','Administrador','Pruebas','admin')`, [owner]);
+    }
+    await db.exec(sql);
+  }
   await db.exec(`
     insert into auth.users(id,email) values
       ('${ids.owner}','owner@example.test'),('${ids.approver}','approver@example.test'),('${ids.treasury}','treasury@example.test'),
