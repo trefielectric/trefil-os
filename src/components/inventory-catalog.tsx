@@ -24,6 +24,8 @@ type CatalogItem = {
   variant: string | null;
   presentation_unit: string | null;
   current_quantity?: number | null;
+  inventory_type?: InventoryType;
+  warehouses?: Warehouse[];
   opening_quantity?: number | null;
   opening_occurred_on?: string | null;
   closing_quantity?: number | null;
@@ -37,6 +39,16 @@ type Snapshot = {
   page_size: number;
   warehouses?: Warehouse[];
 };
+type GlobalItem = CatalogItem & { inventory_type: InventoryType; warehouses: Warehouse[] };
+type GlobalSnapshot = { items: GlobalItem[]; total: number; page: number; page_size: number };
+type HistoryRow = {
+  id: string; quantity: number; occurred_on?: string; received_on?: string;
+  reference?: string | null; sale_reference?: string | null; note?: string | null;
+  customer_name?: string | null; reported_issue?: string | null; status?: string | null;
+  inventory_type: InventoryType; documented_code: string | null; item_reference: string | null;
+  variant: string | null; presentation_unit: string | null; warehouse_name: string;
+};
+type HistorySnapshot = { items: HistoryRow[]; total: number; page: number; page_size: number };
 type Permissions = { can_operate?: boolean; can_manage?: boolean };
 
 function localDate() {
@@ -48,7 +60,11 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const guest = useContext(PublicWorkspace);
   const [type, setType] = useState<InventoryType>("producto_terminado");
   const [view, setView] = useState<"items" | "warehouses" | "warehouse">("items");
-  const [action, setAction] = useState<"real" | "opening" | "closing" | "initial" | "adjustment">("real");
+  const [action, setAction] = useState<"real" | "opening" | "closing" | "initial" | "adjustment" | "returns" | "warranty">("real");
+  const [selectedItemId, setSelectedItemId] = useState("");
+  const [movementWarehouseId, setMovementWarehouseId] = useState("");
+  const [movementError, setMovementError] = useState("");
+  const [movementBusy, setMovementBusy] = useState(false);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -80,6 +96,38 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const canOperate = Boolean(permissions.data?.can_operate);
   const materialThird = type === "materiales_terceros";
   const title = TYPES.find((item) => item.id === type)?.name ?? "Inventarios";
+  const globalItems = useData<GlobalSnapshot>(
+    "inventory_catalog_all_items_snapshot",
+    { p_search: search, p_page: page },
+    !guest && view === "warehouse" && (action === "returns" || action === "warranty"),
+  );
+  const returnHistory = useData<HistorySnapshot>(
+    "inventory_catalog_returns_snapshot",
+    { p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
+    !guest && view === "warehouse" && action === "returns" && Boolean(selectedWarehouse?.name),
+  );
+  const warrantyHistory = useData<HistorySnapshot>(
+    "inventory_catalog_warranty_snapshot",
+    { p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
+    !guest && view === "warehouse" && action === "warranty" && Boolean(selectedWarehouse?.name),
+  );
+
+  function chooseAction(next: typeof action) {
+    setAction(next);
+    setSearch("");
+    setPage(1);
+    setSelectedItemId("");
+    setMovementWarehouseId("");
+    setMovementError("");
+    setMessage("");
+  }
+
+  function chooseMovementItem(id: string) {
+    setSelectedItemId(id);
+    const item = globalItems.data?.items.find((row) => row.id === id);
+    const match = item?.warehouses.find((warehouse) => warehouse.name === selectedWarehouse?.name) ?? item?.warehouses[0];
+    setMovementWarehouseId(match?.id ?? "");
+  }
 
   function resetType(next: InventoryType) {
     setType(next);
@@ -163,12 +211,58 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     rows.reload();
   }
 
+  async function saveReturn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const client = getSupabaseClient();
+    if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+    setMovementBusy(true); setMovementError(""); setMessage("");
+    const { error } = await client.rpc("inventory_catalog_record_return", {
+      p_item_id: String(values.get("item_id") ?? ""),
+      p_warehouse_id: String(values.get("warehouse_id") ?? ""),
+      p_quantity: Number(values.get("quantity")),
+      p_occurred_on: String(values.get("date") ?? localDate()),
+      p_reference: String(values.get("reference") ?? "").trim(),
+      p_note: String(values.get("note") ?? "").trim(),
+    });
+    setMovementBusy(false);
+    if (error) { setMovementError(error.message); return; }
+    setMessage("Devolución registrada. La cantidad se sumó a la bodega elegida.");
+    setSelectedItemId(""); setMovementWarehouseId("");
+    globalItems.reload(); returnHistory.reload(); rows.reload();
+  }
+
+  async function saveWarranty(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const client = getSupabaseClient();
+    if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+    setMovementBusy(true); setMovementError(""); setMessage("");
+    const { error } = await client.rpc("inventory_catalog_register_warranty", {
+      p_item_id: String(values.get("item_id") ?? ""),
+      p_warehouse_id: String(values.get("warehouse_id") ?? ""),
+      p_quantity: Number(values.get("quantity")),
+      p_received_on: String(values.get("date") ?? localDate()),
+      p_customer_name: String(values.get("customer") ?? "").trim(),
+      p_sale_reference: String(values.get("reference") ?? "").trim(),
+      p_reported_issue: String(values.get("issue") ?? "").trim(),
+      p_note: String(values.get("note") ?? "").trim(),
+    });
+    setMovementBusy(false);
+    if (error) { setMovementError(error.message); return; }
+    setMessage("Garantía registrada como pendiente de revisión. No aumenta las existencias disponibles.");
+    setSelectedItemId(""); setMovementWarehouseId("");
+    globalItems.reload(); warrantyHistory.reload();
+  }
+
   const actionTitle = {
     real: "Inventario en tiempo real",
     opening: "Inventario de inicio",
     closing: "Inventario de cierre",
     initial: "Ingresar inventario inicial",
     adjustment: "Ajuste de inventario",
+    returns: "Devoluciones",
+    warranty: "Garantías",
   }[action];
 
   return (
@@ -241,13 +335,110 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
             ) : view === "warehouse" && !materialThird ? (
               <>
                 <nav className="inventory-catalog-actions" aria-label="Funciones de bodega">
-                  <button type="button" aria-pressed={action === "real"} onClick={() => setAction("real")}>Inventario en tiempo real</button>
-                  {canOperate && <button type="button" aria-pressed={action === "opening"} onClick={() => setAction("opening")}>Inventario de inicio</button>}
-                  {canOperate && <button type="button" aria-pressed={action === "closing"} onClick={() => setAction("closing")}>Inventario de cierre</button>}
-                  {creator && <button type="button" aria-pressed={action === "initial"} onClick={() => setAction("initial")}>Ingresar inventario inicial</button>}
-                  {creator && <button type="button" aria-pressed={action === "adjustment"} onClick={() => setAction("adjustment")}>Ajuste de inventario</button>}
+                  <button type="button" aria-pressed={action === "real"} onClick={() => chooseAction("real")}>Inventario en tiempo real</button>
+                  {canOperate && <button type="button" aria-pressed={action === "opening"} onClick={() => chooseAction("opening")}>Inventario de inicio</button>}
+                  {canOperate && <button type="button" aria-pressed={action === "closing"} onClick={() => chooseAction("closing")}>Inventario de cierre</button>}
+                  {creator && <button type="button" aria-pressed={action === "initial"} onClick={() => chooseAction("initial")}>Ingresar inventario inicial</button>}
+                  {creator && <button type="button" aria-pressed={action === "adjustment"} onClick={() => chooseAction("adjustment")}>Ajuste de inventario</button>}
+                  <button type="button" aria-pressed={action === "returns"} onClick={() => chooseAction("returns")}>Devoluciones</button>
+                  <button type="button" aria-pressed={action === "warranty"} onClick={() => chooseAction("warranty")}>Garantías</button>
                 </nav>
                 {action !== "real" && !canOperate && !creator && <p role="status">Tu perfil no tiene acceso a esta función.</p>}
+                {action === "returns" || action === "warranty" ? (
+                  <section className="inventory-catalog-movement">
+                    <p>{action === "returns"
+                      ? "Busca cualquier artículo de los inventarios. La devolución aumenta la existencia en la bodega que selecciones."
+                      : "Busca cualquier artículo de los inventarios. La garantía queda pendiente y separada de las existencias disponibles hasta su revisión."}</p>
+                    <label className="inventory-catalog-search">
+                      Buscar producto por SKU, nombre o inventario
+                      <input type="search" value={search} maxLength={120} placeholder="Escribe SKU, nombre o tipo de inventario" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+                    </label>
+                    {globalItems.error ? <Failure message={globalItems.error} retry={globalItems.reload} /> : !globalItems.data ? <p role="status">Cargando artículos de todos los inventarios…</p> : (
+                      <>
+                        {!canOperate ? <p role="status">Tu perfil puede consultar, pero no registrar movimientos.</p> : action === "returns" ? (
+                          <form className="inventory-catalog-movement-form" onSubmit={saveReturn}>
+                            <label>Artículo
+                              <select name="item_id" required value={selectedItemId} onChange={(event) => chooseMovementItem(event.target.value)}>
+                                <option value="">Selecciona un artículo</option>
+                                {globalItems.data.items.map((item) => <option key={item.id} value={item.id}>{item.documented_code || "Sin SKU"} · {item.reference || "Sin descripción"} · {TYPES.find((entry) => entry.id === item.inventory_type)?.name}</option>)}
+                              </select>
+                            </label>
+                            <p className="inventory-catalog-origin">Inventario: {TYPES.find((entry) => entry.id === globalItems.data?.items.find((item) => item.id === selectedItemId)?.inventory_type)?.name ?? "Selecciona un artículo"}</p>
+                            <label>Bodega que recibe
+                              <select name="warehouse_id" required value={movementWarehouseId} onChange={(event) => setMovementWarehouseId(event.target.value)} disabled={!selectedItemId}>
+                                <option value="">Selecciona bodega</option>
+                                {(globalItems.data.items.find((item) => item.id === selectedItemId)?.warehouses ?? []).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                              </select>
+                            </label>
+                            <label>Cantidad<input name="quantity" type="number" min="0.000001" step="any" required /></label>
+                            <label>Fecha<input name="date" type="date" defaultValue={localDate()} required /></label>
+                            <label>Factura o soporte<input name="reference" maxLength={120} required placeholder="Número de factura, remisión o soporte" /></label>
+                            <label>Motivo de devolución<input name="note" maxLength={500} required placeholder="Describe el motivo" /></label>
+                            {movementError && <p role="alert">{movementError}</p>}
+                            <button type="submit" disabled={movementBusy || !selectedItemId || !movementWarehouseId}>{movementBusy ? "Guardando…" : "Registrar devolución"}</button>
+                          </form>
+                        ) : (
+                          <form className="inventory-catalog-movement-form" onSubmit={saveWarranty}>
+                            <label>Artículo
+                              <select name="item_id" required value={selectedItemId} onChange={(event) => chooseMovementItem(event.target.value)}>
+                                <option value="">Selecciona un artículo</option>
+                                {globalItems.data.items.map((item) => <option key={item.id} value={item.id}>{item.documented_code || "Sin SKU"} · {item.reference || "Sin descripción"} · {TYPES.find((entry) => entry.id === item.inventory_type)?.name}</option>)}
+                              </select>
+                            </label>
+                            <p className="inventory-catalog-origin">Inventario: {TYPES.find((entry) => entry.id === globalItems.data?.items.find((item) => item.id === selectedItemId)?.inventory_type)?.name ?? "Selecciona un artículo"}</p>
+                            <label>Bodega que recibe
+                              <select name="warehouse_id" required value={movementWarehouseId} onChange={(event) => setMovementWarehouseId(event.target.value)} disabled={!selectedItemId}>
+                                <option value="">Selecciona bodega</option>
+                                {(globalItems.data.items.find((item) => item.id === selectedItemId)?.warehouses ?? []).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                              </select>
+                            </label>
+                            <label>Cantidad recibida<input name="quantity" type="number" min="0.000001" step="any" required /></label>
+                            <label>Fecha de recepción<input name="date" type="date" defaultValue={localDate()} required /></label>
+                            <label>Cliente<input name="customer" maxLength={180} required /></label>
+                            <label>Factura o soporte de venta<input name="reference" maxLength={120} placeholder="Número de factura o soporte" /></label>
+                            <label>Falla reportada<input name="issue" maxLength={500} required placeholder="Describe la falla reportada" /></label>
+                            <label>Observación<input name="note" maxLength={500} placeholder="Dato adicional, si aplica" /></label>
+                            {movementError && <p role="alert">{movementError}</p>}
+                            <button type="submit" disabled={movementBusy || !selectedItemId || !movementWarehouseId}>{movementBusy ? "Guardando…" : "Registrar garantía pendiente"}</button>
+                          </form>
+                        )}
+                        <Pages page={page} size={globalItems.data.page_size} total={globalItems.data.total} change={setPage} />
+                      </>
+                    )}
+                    <h3>{action === "returns" ? "Devoluciones registradas en esta bodega" : "Garantías registradas en esta bodega"}</h3>
+                    {(action === "returns" ? returnHistory.error : warrantyHistory.error)
+                      ? <Failure message={(action === "returns" ? returnHistory.error : warrantyHistory.error) ?? "No se pudo cargar el historial."} retry={action === "returns" ? returnHistory.reload : warrantyHistory.reload} />
+                      : !(action === "returns" ? returnHistory.data : warrantyHistory.data)
+                        ? <p role="status">Cargando historial…</p>
+                        : (
+                          <>
+                            <div className="hub-table inventory-catalog-table">
+                              <table>
+                                <thead><tr><th>Fecha</th><th>SKU</th><th>Ítem</th><th>Inventario</th><th>Cantidad</th><th>{action === "returns" ? "Soporte / motivo" : "Cliente / falla"}</th><th>Estado</th></tr></thead>
+                                <tbody>{((action === "returns" ? returnHistory.data?.items : warrantyHistory.data?.items) ?? []).map((entry) => (
+                                  <tr key={entry.id}>
+                                    <td>{entry.occurred_on ?? entry.received_on}</td>
+                                    <td><strong>{entry.documented_code ?? "—"}</strong></td>
+                                    <td>{entry.item_reference ?? "—"}{entry.variant && <small>{entry.variant}</small>}</td>
+                                    <td>{TYPES.find((item) => item.id === entry.inventory_type)?.name}</td>
+                                    <td>{Number(entry.quantity).toLocaleString("es-CO")} {entry.presentation_unit ?? ""}</td>
+                                    <td>{action === "returns" ? [entry.reference, entry.note].filter(Boolean).join(" · ") : [entry.customer_name, entry.reported_issue].filter(Boolean).join(" · ")}</td>
+                                    <td>{action === "returns" ? "Registrada" : "Pendiente de revisión"}</td>
+                                  </tr>
+                                ))}</tbody>
+                              </table>
+                            </div>
+                            <Pages
+                              page={page}
+                              size={(action === "returns" ? returnHistory.data : warrantyHistory.data)?.page_size ?? 50}
+                              total={(action === "returns" ? returnHistory.data : warrantyHistory.data)?.total ?? 0}
+                              change={setPage}
+                            />
+                          </>
+                        )}
+                  </section>
+                ) : (
+                  <>
                 <label className="inventory-catalog-search">
                   Buscar por SKU, nombre o variante
                   <input type="search" value={search} maxLength={120} placeholder="Escribe un código o nombre" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
@@ -286,7 +477,6 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                                     <input name="date" type="date" defaultValue={localDate()} required aria-label="Fecha del conteo" />
                                     <input name="note" required maxLength={500} placeholder="Observación" aria-label="Observación" />
                                     <button type="submit" disabled={saving === item.id}>{saving === item.id ? "Guardando…" : "Guardar conteo"}</button>
-                                    {item.current_quantity != null && <span>{Number(item.current_quantity) !== Number((document.querySelector(`[name="quantity"]`) as HTMLInputElement | null)?.value ?? item.current_quantity) ? "Verifica diferencia frente al sistema" : ""}</span>}
                                     {rowErrors[item.id] && <span role="alert">{rowErrors[item.id]}</span>}
                                   </form> : <span>Sin permiso</span>}</td>
                                 </> : <>
@@ -306,9 +496,9 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                     </div>
                     <Pages page={page} size={rows.data.page_size} total={rows.data.total} change={setPage} />
                   </>
+                )}                  </>
                 )}
-              </>
-            ) : (
+              </>            ) : (
               <>
                 <label className="inventory-catalog-search">
                   Buscar por SKU, nombre o variante
@@ -372,6 +562,12 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
         .inventory-catalog-entry{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
         .inventory-catalog-entry input{max-width:170px;border:1px solid #cbd3df;border-radius:7px;padding:.55rem}
         .inventory-catalog-entry span{color:#a45128;font-size:.8rem}
+        .inventory-catalog-movement{margin:1rem 0}
+        .inventory-catalog-movement-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.8rem;align-items:end;border:1px solid #e0e5ec;border-radius:12px;padding:1rem;margin:1rem 0}
+        .inventory-catalog-movement-form label{display:grid;gap:.35rem;font-weight:600}
+        .inventory-catalog-movement-form input,.inventory-catalog-movement-form select{width:100%;border:1px solid #cbd3df;border-radius:8px;padding:.65rem;background:white}
+        .inventory-catalog-movement-form button{border:0;border-radius:8px;background:#26384f;color:white;padding:.7rem .9rem;cursor:pointer}
+        .inventory-catalog-origin{color:#687487;margin:0}
         .inventory-catalog-delete{border:1px solid #c55050;background:white;color:#a22;border-radius:7px;padding:.45rem .65rem;cursor:pointer}
         .inventory-catalog-delete:disabled{opacity:.5;cursor:wait}
         @media(max-width:640px){.inventory-catalog-heading{align-items:start;flex-direction:column}}
