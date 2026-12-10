@@ -42,7 +42,7 @@ export function InventoryCatalog() {
   const [createOpen, setCreateOpen] = useState(false);
   const [createError, setCreateError] = useState("");
   const [createBusy, setCreateBusy] = useState(false);
-  const [createdSku, setCreatedSku] = useState("");
+  const [createdCode, setCreatedSku] = useState("");
   const batches = useData<Batch[]>("inventory_documents_batches", {}, !guest);
   const batch = useMemo(
     () => batches.data ? newestBatch(batches.data, type) : undefined,
@@ -64,6 +64,7 @@ export function InventoryCatalog() {
     if (!client) { setCreateError("La conexión institucional no está disponible."); setCreateBusy(false); return; }
     const { data, error } = await client.rpc("inventory_catalog_create_item", {
       p_inventory_type: type,
+      p_code: String(values.get("code") ?? "").trim(),
       p_family: String(values.get("family") ?? "").trim(),
       p_reference: String(values.get("reference") ?? "").trim(),
       p_variant: String(values.get("variant") ?? "").trim(),
@@ -130,12 +131,13 @@ export function InventoryCatalog() {
                 </nav>
               </div>
             </header>
-            {createdSku && <p role="status" className="inventory-catalog-success">Ítem creado con SKU {createdSku} y asociado a las dos bodegas.</p>}
+            {createdCode && <p role="status" className="inventory-catalog-success">Ítem creado con código {createdCode}, disponible en ambas bodegas y sin existencias cargadas.</p>}
             {createOpen && (
               <div className="inventory-catalog-dialog-backdrop">
                 <form className="inventory-catalog-dialog" onSubmit={createItem}>
                   <h3>Crear ítem · {TYPES.find((item) => item.id === type)?.name}</h3>
-                  <p>El sistema asignará el siguiente SKU disponible según la familia elegida. Puedes escribir una familia nueva.</p>
+                  <p>Ingresa el código SKU ya definido para este ítem. El sistema lo dejará disponible en las dos bodegas, sin registrar cantidades. Puedes elegir una familia sugerida o escribir una nueva.</p>
+                  <label>Código SKU<input name="code" required maxLength={100} placeholder="Ingresa el código existente" autoComplete="off" /></label>
                   <label>Familia o grupo<input name="family" list="inventory-families" required maxLength={120} placeholder="Elige una sugerida o escribe una nueva" autoComplete="off" /><datalist id="inventory-families">{(families.data ?? []).map((family) => <option value={family} key={family} />)}</datalist></label>
                   <label>Descripción del ítem<input name="reference" required maxLength={220} placeholder="Nombre o referencia" /></label>
                   <label>Variante, si aplica<input name="variant" maxLength={160} placeholder="Calibre, color, presentación…" /></label>
