@@ -14,6 +14,15 @@ const TYPES = [
 ] as const;
 
 type InventoryType = (typeof TYPES)[number]["id"];
+type CatalogItem = {
+  id: string; documented_code: string | null; sku_status: string | null;
+  family: string | null; reference: string | null; variant: string | null;
+  presentation_unit: string | null;
+};
+type CatalogSnapshot = {
+  items: CatalogItem[]; total: number; page: number; page_size: number;
+  warehouses: { id: string; name: string }[];
+};
 
 function newestBatch(batches: Batch[], type: InventoryType) {
   const matches = batches.filter((batch) => batch.inventory_type === type);
@@ -28,24 +37,26 @@ export function InventoryCatalog() {
   const [view, setView] = useState<"items" | "warehouses">("items");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [warehouseId, setWarehouseId] = useState("");
   const batches = useData<Batch[]>("inventory_documents_batches", {}, !guest);
   const batch = useMemo(
     () => batches.data ? newestBatch(batches.data, type) : undefined,
     [batches.data, type],
   );
-  const rows = useData<Snapshot>(
-    "inventory_documents_snapshot",
-    { p_batch_id: batch?.id, p_search: search, p_page: page },
-    !guest && !!batch && view === "items",
+  const rows = useData<CatalogSnapshot>(
+    "inventory_catalog_snapshot",
+    { p_inventory_type: type, p_warehouse_id: warehouseId || null, p_search: search, p_page: page },
+    !guest && view === "items",
   );
 
   function selectType(next: InventoryType) {
     setType(next);
     setSearch("");
     setPage(1);
+    setWarehouseId("");
   }
 
-  const itemCount = batch?.total ?? 0;
+  const itemCount = rows.data?.total ?? batch?.total ?? 0;
   return (
     <Frame title="Inventarios" section="inventory">
       <p className="inventory-catalog-lead">
@@ -89,6 +100,15 @@ export function InventoryCatalog() {
             </header>
             {view === "items" ? (
               <>
+                {rows.data?.warehouses?.length ? (
+                  <label className="inventory-catalog-search">
+                    Bodega
+                    <select value={warehouseId} onChange={(event) => { setWarehouseId(event.target.value); setPage(1); }}>
+                      <option value="">Todas las bodegas</option>
+                      {rows.data.warehouses.map((warehouse) => <option value={warehouse.id} key={warehouse.id}>{warehouse.name}</option>)}
+                    </select>
+                  </label>
+                ) : null}
                 <label className="inventory-catalog-search">
                   Buscar por SKU, nombre o variante
                   <input
@@ -126,15 +146,16 @@ export function InventoryCatalog() {
               </>
             ) : (
               <div className="inventory-catalog-warehouses">
-                {["Bodega principal", "Bodega despachos"].map((name) => (
-                  <article key={name}>
-                    <h3>{name}</h3>
-                    <p>Cada ítem puede estar asociado a esta bodega. Las cantidades se registran por separado.</p>
-                    <ul>
-                      <li>Inventario de inicio</li>
-                      <li>Inventario de cierre</li>
-                      <li>Inventario en tiempo real</li>
-                    </ul>
+                {(rows.data?.warehouses ?? [
+                  { id: "principal", name: "Bodega principal" },
+                  { id: "despachos", name: "Bodega despachos" },
+                ]).map((warehouse) => (
+                  <article key={warehouse.id}>
+                    <h3>{warehouse.name}</h3>
+                    <p>{itemCount.toLocaleString("es-CO")} ítems asociados · las cantidades se registran por separado.</p>
+                    <button type="button" onClick={() => { setWarehouseId(warehouse.id); setPage(1); setView("items"); }}>
+                      Ver ítems de esta bodega
+                    </button>
                   </article>
                 ))}
               </div>
@@ -158,12 +179,13 @@ export function InventoryCatalog() {
         .inventory-catalog-tabs button{border:1px solid #d8dee7;background:white;border-radius:9px;padding:.55rem .8rem;color:#26354b;cursor:pointer}
         .inventory-catalog-tabs button[aria-pressed=true]{background:#24364d;color:white}
         .inventory-catalog-search{display:grid;gap:.35rem;margin:1rem 0;font-size:.86rem;font-weight:600}
-        .inventory-catalog-search input{max-width:500px;border:1px solid #cbd3df;border-radius:8px;padding:.7rem}
+        .inventory-catalog-search input,.inventory-catalog-search select{max-width:500px;border:1px solid #cbd3df;border-radius:8px;padding:.7rem}
         .inventory-catalog-table small{display:block;color:#687487;margin-top:.2rem}
         .inventory-catalog-warehouses{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:1rem;padding:1rem 0}
         .inventory-catalog-warehouses article{border:1px solid #e0e5ec;border-radius:12px;padding:1rem}
         .inventory-catalog-warehouses h3{margin:.1rem 0 .5rem}
         .inventory-catalog-warehouses p{color:#687487}
+        .inventory-catalog-warehouses button{border:0;border-radius:8px;background:#26384f;color:white;padding:.65rem .85rem;cursor:pointer}
         .inventory-catalog-warehouses ul{line-height:1.9}
         .inventory-catalog-source{margin:1rem 0 0}
         @media(max-width:640px){.inventory-catalog-heading{align-items:start;flex-direction:column}}
