@@ -46,7 +46,7 @@ export function InventoryCatalog() {
   const rows = useData<CatalogSnapshot>(
     "inventory_catalog_snapshot",
     { p_inventory_type: type, p_warehouse_id: warehouseId || null, p_search: search, p_page: page },
-    !guest && view === "items",
+    !guest,
   );
 
   function selectType(next: InventoryType) {
