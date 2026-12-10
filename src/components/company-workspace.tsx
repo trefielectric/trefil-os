@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CommercialHome, CommercialWorkspace } from "./commercial-workspace";
-import { CentralInventory } from "./central-inventory";
+import { InventoryCatalog } from "./inventory-catalog";
 import { loadCompanyCash } from "./cash-history";
 import {
   HistoricalCashWorkspace,
@@ -72,13 +72,13 @@ export function CompanyWorkspace({
           <div className="eyebrow">TREFIELECTRIC · EMPRESA</div>
           <h1>{title}</h1>
         </div>
-        <button className="button button-secondary" onClick={local}>
+        {view !== "inventory" && <button className="button button-secondary" onClick={local}>
           {view === "sales"
             ? "Otras funciones y ventas locales"
             : view === "reports"
               ? "Otros informes del navegador"
               : "Abrir herramientas del navegador"}
-        </button>
+        </button>}
       </section>
       {view === "overview" && (
         <>
@@ -96,26 +96,7 @@ export function CompanyWorkspace({
         </>
       )}
       {view === "sales" && <CommercialWorkspace />}
-      {view === "inventory" && (
-        <>
-          <div className="cw">
-            <div className="cw-actions">
-              {allowed("sales") && (
-                <a href="#ventas/pedidos">Ver pedidos y despachos</a>
-              )}
-              <a href="/inventario-central/documentos/?ingresar=1">
-                Conteos y cortes de OneDrive
-              </a>
-            </div>
-            <p>
-              Comprueba la fecha del último conteo antes de comprometer
-              existencias. Las presentaciones y los totales pueden describir el
-              mismo material.
-            </p>
-          </div>
-          <CentralInventory embedded />
-        </>
-      )}
+      {view === "inventory" && <InventoryCatalog embedded />}
       {cash && (
         <>
           <div className="cw cw-cash">
