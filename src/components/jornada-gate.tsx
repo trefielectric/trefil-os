@@ -37,6 +37,7 @@ function SessionGate({
   children: ReactNode;
 }) {
   const personal = path === "/usuario";
+  const generalWorkspace = path === "/";
   const institutional = path === "/acceso";
   const privatePayroll = path === "/nomina";
   const beforePlan = ["/cargas", "/facturas", "/inventario-central/documentos"].includes(path);
@@ -163,7 +164,7 @@ function SessionGate({
   if (institutional && (institutionalEntry || publicEnabled === false || phase === "plan" || phase === "ready")) return children;
   if (activation) return <WorkforceApp entryOnly />;
   if (path === "/equipo" && (publicEnabled === false || phase === "plan" || phase === "ready")) return <TeamPage />;
-  if (!privatePayroll && publicEnabled === true && phase !== "ready" && !(phase === "plan" && (personal || beforePlan))) {
+  if (!privatePayroll && publicEnabled === true && phase !== "ready" && !(phase === "plan" && (personal || beforePlan || generalWorkspace))) {
     return (
       <PublicWorkspace.Provider value={true}>
         {institutional ? (
@@ -209,7 +210,7 @@ function SessionGate({
       </main>
     );
   if (phase === "plan" && beforePlan) return children;
-  if (personal || phase !== "ready")
+  if (personal || (phase !== "ready" && !(generalWorkspace && phase === "plan")))
     return (
       <JornadaPanel key={subject} onChange={refresh} personal={personal} />
     );
