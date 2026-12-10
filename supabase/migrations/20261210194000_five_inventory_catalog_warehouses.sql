@@ -94,10 +94,12 @@ begin
 end $function$;
 
 create or replace function public.inventory_catalog_snapshot(p_inventory_type text,p_warehouse_id uuid default null,p_search text default '',p_page integer default 1)
-returns jsonb language sql security definer set search_path='' as $function$
+returns jsonb language sql security invoker set search_path='' as $function$
  select inventory_hub.catalog_snapshot(p_inventory_type,p_warehouse_id,p_search,p_page)
 $function$;
 
 revoke all on function inventory_hub.catalog_snapshot(text,uuid,text,integer) from public,anon,authenticated;
 revoke all on function public.inventory_catalog_snapshot(text,uuid,text,integer) from public,anon,authenticated;
+grant usage on schema inventory_hub to authenticated;
+grant execute on function inventory_hub.catalog_snapshot(text,uuid,text,integer) to authenticated;
 grant execute on function public.inventory_catalog_snapshot(text,uuid,text,integer) to authenticated;
