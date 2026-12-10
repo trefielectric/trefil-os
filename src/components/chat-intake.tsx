@@ -16,7 +16,7 @@ const labels: Record<string, string> = {
   maquinaria_activos: "Maquinaria y activos",
   materiales_terceros: "Materiales de terceros",
 };
-type Batch = {
+export type Batch = {
   id: string;
   title: string;
   source_file: string;
@@ -25,7 +25,7 @@ type Batch = {
   cutoff_date: string | null;
   total: number;
 };
-type Row = {
+export type Row = {
   id: string;
   source_row: number;
   documented_code: string | null;
@@ -38,7 +38,7 @@ type Row = {
   presentation_unit: string | null;
   source_data: Record<string, unknown>;
 };
-type Snapshot = { items: Row[]; total: number; page_size: number };
+export type Snapshot = { items: Row[]; total: number; page_size: number };
 type Upload = {
   id: string;
   filename: string;
@@ -70,7 +70,7 @@ async function rpc<T>(
   return data as T;
 }
 
-function useData<T>(
+export function useData<T>(
   name: string,
   params: Record<string, unknown>,
   enabled = true,
@@ -102,7 +102,7 @@ function useData<T>(
   };
 }
 
-function Frame(
+export function Frame(
   { title, section, children }: {
     title: string;
     section: "files" | "inventory";
@@ -140,7 +140,7 @@ function Frame(
     </main>
   );
 }
-function Pages(
+export function Pages(
   { page, size, total, change }: {
     page: number;
     size: number;
@@ -161,7 +161,7 @@ function Pages(
     </nav>
   );
 }
-function Failure({ message, retry }: { message: string; retry: () => void }) {
+export function Failure({ message, retry }: { message: string; retry: () => void }) {
   return (
     <div role="alert" className="hub-error">
       {message} <button onClick={retry}>Reintentar</button>

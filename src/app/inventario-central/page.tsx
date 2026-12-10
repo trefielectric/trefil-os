@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CentralInventory } from "@/components/central-inventory";
+import { InventoryCatalog } from "@/components/inventory-catalog";
 import "./inventory.css";
 
 export const metadata: Metadata = {
@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 };
 
 export default function InventoryPage() {
-  return <CentralInventory />;
+  return <InventoryCatalog />;
 }
