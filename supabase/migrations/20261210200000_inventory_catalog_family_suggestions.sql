@@ -9,7 +9,9 @@ begin
  return result;
 end $function$;
 create or replace function public.inventory_catalog_families(p_inventory_type text)
-returns jsonb language sql security definer set search_path='' as $function$ select inventory_hub.catalog_families(p_inventory_type) $function$;
+returns jsonb language sql security invoker set search_path='' as $function$ select inventory_hub.catalog_families(p_inventory_type) $function$
 revoke all on function inventory_hub.catalog_families(text) from public,anon,authenticated;
 revoke all on function public.inventory_catalog_families(text) from public,anon,authenticated;
+grant usage on schema inventory_hub to authenticated;
+grant execute on function inventory_hub.catalog_families(text) to authenticated;
 grant execute on function public.inventory_catalog_families(text) to authenticated;
