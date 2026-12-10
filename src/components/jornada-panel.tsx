@@ -6,7 +6,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { CalendarClock, ListChecks, LogOut } from "lucide-react";
+import { CalendarClock, LayoutDashboard, ListChecks, LogOut } from "lucide-react";
 import { Brand } from "./brand";
 import { JornadaControl, TaskTrail } from "./jornada-control";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -183,6 +183,12 @@ export function JornadaPanel({
     <main className="jrn-shell">
       <header className="jrn-brand">
         <Brand />
+        {personal && (
+          <a className="jrn-primary" href="/" aria-label="Abrir panel general de trabajo">
+            <LayoutDashboard size={16} />
+            Panel general
+          </a>
+        )}
         <button onClick={signout}>
           <LogOut size={16} />
           Salir de la cuenta
@@ -219,11 +225,6 @@ export function JornadaPanel({
           >
             Abrir mi jornada
           </button>
-        )}
-        {data.ready && personal && (
-          <a className="jrn-primary" href="/">
-            Entrar a Trefil OS →
-          </a>
         )}
       </div>
       {message && (
