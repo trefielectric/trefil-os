@@ -1,6 +1,7 @@
 "use client";
 
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState, type FormEvent } from "react";
+import { getSupabaseClient } from "@/lib/supabase/client";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
 import { Failure, Frame, Pages, useData } from "./chat-intake";
 import type { Batch } from "./chat-intake";
@@ -38,6 +39,10 @@ export function InventoryCatalog() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [warehouseId, setWarehouseId] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createdSku, setCreatedSku] = useState("");
   const batches = useData<Batch[]>("inventory_documents_batches", {}, !guest);
   const batch = useMemo(
     () => batches.data ? newestBatch(batches.data, type) : undefined,
@@ -48,6 +53,29 @@ export function InventoryCatalog() {
     { p_inventory_type: type, p_warehouse_id: warehouseId || null, p_search: search, p_page: page },
     !guest,
   );
+
+  async function createItem(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreateError("");
+    setCreateBusy(true);
+    const values = new FormData(event.currentTarget);
+    const client = getSupabaseClient();
+    if (!client) { setCreateError("La conexión institucional no está disponible."); setCreateBusy(false); return; }
+    const { data, error } = await client.rpc("inventory_catalog_create_item", {
+      p_inventory_type: type,
+      p_family: String(values.get("family") ?? "").trim(),
+      p_reference: String(values.get("reference") ?? "").trim(),
+      p_variant: String(values.get("variant") ?? "").trim(),
+      presentation_unit: String(values.get("unit") ?? "").trim(),
+    });
+    setCreateBusy(false);
+    if (error) { setCreateError(error.message); return; }
+    setCreatedSku(String(data?.documented_code ?? ""));
+    setCreateOpen(false);
+    setSearch("");
+    setPage(1);
+    rows.reload();
+  }
 
   function selectType(next: InventoryType) {
     setType(next);
@@ -93,11 +121,32 @@ export function InventoryCatalog() {
                 <h2>{TYPES.find((item) => item.id === type)?.name}</h2>
                 <p>{itemCount.toLocaleString("es-CO")} referencias documentadas · sin cantidades cargadas en esta vista</p>
               </div>
-              <nav className="inventory-catalog-tabs" aria-label="Contenido del inventario">
+              <div className="inventory-catalog-heading-actions">
+                <button type="button" className="inventory-catalog-create" onClick={() => { setCreateError(""); setCreateOpen(true); }}>Crear nuevo</button>
+                <nav className="inventory-catalog-tabs" aria-label="Contenido del inventario">
                 <button type="button" aria-pressed={view === "items"} onClick={() => setView("items")}>Ítems</button>
-                <button type="button" aria-pressed={view === "warehouses"} onClick={() => setView("warehouses")}>Bodegas</button>
-              </nav>
+                  <button type="button" aria-pressed={view === "warehouses"} onClick={() => setView("warehouses")}>Bodegas</button>
+                </nav>
+              </div>
             </header>
+            {createdSku && <p role="status" className="inventory-catalog-success">Ítem creado con SKU {createdSku} y asociado a las dos bodegas.</p>}
+            {createOpen && (
+              <div className="inventory-catalog-dialog-backdrop">
+                <form className="inventory-catalog-dialog" onSubmit={createItem}>
+                  <h3>Crear ítem · {TYPES.find((item) => item.id === type)?.name}</h3>
+                  <p>El sistema asignará el siguiente SKU disponible según la familia elegida. Puedes escribir una familia nueva.</p>
+                  <label>Familia o grupo<input name="family" required maxLength={120} placeholder="Ej. Cable dúplex" autoComplete="off" /></label>
+                  <label>Descripción del ítem<input name="reference" required maxLength={220} placeholder="Nombre o referencia" /></label>
+                  <label>Variante, si aplica<input name="variant" maxLength={160} placeholder="Calibre, color, presentación…" /></label>
+                  <label>Presentación o unidad<input name="unit" required maxLength={80} placeholder="m, kg, unidad, bolsa…" /></label>
+                  {createError && <p role="alert">{createError}</p>}
+                  <div className="inventory-catalog-dialog-actions">
+                    <button type="button" onClick={() => setCreateOpen(false)}>Cancelar</button>
+                    <button type="submit" disabled={createBusy}>{createBusy ? "Guardando…" : "Crear ítem"}</button>
+                  </div>
+                </form>
+              </div>
+            )}
             {view === "items" ? (
               <>
                 {rows.data?.warehouses?.length ? (
@@ -172,6 +221,18 @@ export function InventoryCatalog() {
         .inventory-catalog-types span,.inventory-catalog-source{color:#687487;font-size:.85rem}
         .inventory-catalog-panel{background:white;border:1px solid #d8dee7;border-radius:16px;padding:1.1rem}
         .inventory-catalog-heading{display:flex;align-items:end;justify-content:space-between;gap:1rem;border-bottom:1px solid #e6e9ef;padding-bottom:1rem}
+        .inventory-catalog-heading-actions{display:flex;align-items:center;gap:.5rem}
+        .inventory-catalog-create{border:0;border-radius:9px;background:#d9b944;color:#26354b;padding:.65rem .85rem;font-weight:700;cursor:pointer}
+        .inventory-catalog-success{background:#eaf6ed;color:#256037;border-radius:8px;padding:.7rem}
+        .inventory-catalog-dialog-backdrop{position:fixed;inset:0;z-index:1000;background:#17223380;display:grid;place-items:center;padding:1rem}
+        .inventory-catalog-dialog{width:min(520px,100%);background:white;border-radius:16px;padding:1.25rem;box-shadow:0 20px 60px #0003;display:grid;gap:.8rem}
+        .inventory-catalog-dialog h3{margin:0}
+        .inventory-catalog-dialog p{margin:0;color:#5e6b7c}
+        .inventory-catalog-dialog label{display:grid;gap:.35rem;font-size:.88rem;font-weight:600}
+        .inventory-catalog-dialog input{border:1px solid #cbd3df;border-radius:8px;padding:.7rem}
+        .inventory-catalog-dialog-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.3rem}
+        .inventory-catalog-dialog-actions button{border:1px solid #d8dee7;border-radius:8px;background:white;padding:.65rem .8rem;cursor:pointer}
+        .inventory-catalog-dialog-actions button[type=submit]{background:#26384f;color:white}
         .inventory-catalog-heading h2{margin:.1rem 0;font-size:1.55rem}
         .inventory-catalog-heading p{margin:.3rem 0;color:#657184}
         .inventory-catalog-eyebrow{font-size:.72rem!important;font-weight:700;letter-spacing:.08em;color:#937718!important}
@@ -188,7 +249,7 @@ export function InventoryCatalog() {
         .inventory-catalog-warehouses button{border:0;border-radius:8px;background:#26384f;color:white;padding:.65rem .85rem;cursor:pointer}
         .inventory-catalog-warehouses ul{line-height:1.9}
         .inventory-catalog-source{margin:1rem 0 0}
-        @media(max-width:640px){.inventory-catalog-heading{align-items:start;flex-direction:column}}
+        @media(max-width:640px){.inventory-catalog-heading{align-items:start;flex-direction:column}.inventory-catalog-heading-actions{width:100%;justify-content:space-between}}
       `}</style>
     </Frame>
   );
