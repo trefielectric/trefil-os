@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CommercialHome, CommercialWorkspace } from "./commercial-workspace";
-import { CentralInventory } from "./central-inventory";
 import { loadCompanyCash } from "./cash-history";
 import {
   HistoricalCashWorkspace,
@@ -15,7 +14,6 @@ import type { View } from "./view-helpers";
 export const sharedViews = [
   "overview",
   "sales",
-  "inventory",
   "accounts",
   "transactions",
   "reports",
@@ -96,26 +94,6 @@ export function CompanyWorkspace({
         </>
       )}
       {view === "sales" && <CommercialWorkspace />}
-      {view === "inventory" && (
-        <>
-          <div className="cw">
-            <div className="cw-actions">
-              {allowed("sales") && (
-                <a href="#ventas/pedidos">Ver pedidos y despachos</a>
-              )}
-              <a href="/inventario-central/documentos/?ingresar=1">
-                Conteos y cortes de OneDrive
-              </a>
-            </div>
-            <p>
-              Comprueba la fecha del último conteo antes de comprometer
-              existencias. Las presentaciones y los totales pueden describir el
-              mismo material.
-            </p>
-          </div>
-          <CentralInventory embedded />
-        </>
-      )}
       {cash && (
         <>
           <div className="cw cw-cash">
