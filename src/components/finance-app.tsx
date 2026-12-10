@@ -15,7 +15,7 @@ import { ReconciliationsView, ApprovalsView, AlertsView, AuditView, SettingsView
 import { DebtsModule } from './debts-module';
 import { DebtsInventoryIntegrations } from './debts-inventory-integrations';
 import { DebtReportsView } from './debts-reports-view';
-import { InventoryView } from './inventory-view';
+import { InventoryCatalog } from './inventory-catalog';
 import { InventoryCashLinks, InventorySupplierOffsets } from './inventory-integrations-view';
 import { InventoryReportsView } from './inventory-reports-view';
 import { CashHistory } from './cash-history';
@@ -58,7 +58,7 @@ const navItems = [
 const titles:Record<View,{title:string;subtitle:string}> = {
   agenda:{title:'Tus compromisos, siempre a tiempo.',subtitle:'Vencimientos, proveedores y pagos vinculados a Caja sin duplicar desembolsos.'},
   sales:{title:'Cada venta, con su historia.',subtitle:'Clientes, cotizaciones, pedidos, facturación y cartera sin duplicar Caja ni Inventarios.'},
-  inventory:{title:'Cada existencia, con su historia.',subtitle:'Cinco inventarios, dos bodegas y una trazabilidad compartida con Caja.'},
+  inventory:{title:'Inventarios',subtitle:'Cinco tipos de inventario, con sus ítems y bodegas.'},
   overview:{title:'Tu operación, en perspectiva.',subtitle:'Cada cuenta, cada movimiento. El control empieza aquí.'},
   transactions:{title:'Cada movimiento cuenta.',subtitle:'Registra, consulta y da trazabilidad al dinero de la empresa.'},
   accounts:{title:'Tu dinero, en un solo lugar.',subtitle:'Saldos calculados desde el libro de tesorería.'},
@@ -341,7 +341,7 @@ export function FinanceApp() {
         {needsHistoricalPayments&&guest&&loadedPayments&&!loadedPayments.snapshot&&!loadedPayments.error&&
           <p className="panel" style={{padding:16}}>El corte de Control de pagos 2026 está pendiente de publicación para visitantes.</p>}
         {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
-        {view==='inventory'&&<InventoryView {...props} onOpenCash={()=>openCash('operations')} cashLinks={<InventoryCashLinks {...props}/>} supplierOffset={<InventorySupplierOffsets {...props}/>} reports={<InventoryReportsView {...props}/>}/>}
+        {view==='inventory'&&<InventoryCatalog embedded/>}}
         {view==='sales'&&<SalesModule {...props}/>} 
         {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} historicalPaymentsError={loadedPayments?.error} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
         {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
