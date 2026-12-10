@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { CommercialHome, CommercialWorkspace } from "./commercial-workspace";
+import { InventoryCatalog } from "./inventory-catalog";
 import { loadCompanyCash } from "./cash-history";
 import {
   HistoricalCashWorkspace,
@@ -14,6 +15,7 @@ import type { View } from "./view-helpers";
 export const sharedViews = [
   "overview",
   "sales",
+  "inventory",
   "accounts",
   "transactions",
   "reports",
@@ -70,13 +72,13 @@ export function CompanyWorkspace({
           <div className="eyebrow">TREFIELECTRIC · EMPRESA</div>
           <h1>{title}</h1>
         </div>
-        <button className="button button-secondary" onClick={local}>
+        {view !== "inventory" && <button className="button button-secondary" onClick={local}>
           {view === "sales"
             ? "Otras funciones y ventas locales"
             : view === "reports"
               ? "Otros informes del navegador"
               : "Abrir herramientas del navegador"}
-        </button>
+        </button>}
       </section>
       {view === "overview" && (
         <>
@@ -94,6 +96,7 @@ export function CompanyWorkspace({
         </>
       )}
       {view === "sales" && <CommercialWorkspace />}
+      {view === "inventory" && <InventoryCatalog embedded />}
       {cash && (
         <>
           <div className="cw cw-cash">
