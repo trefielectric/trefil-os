@@ -249,6 +249,7 @@ function ProductPicker({props,category,lines,setLines}:{props:ViewProps;category
   const [selectedList,setSelectedList]=useState('');
   const activeList=selectedList||(category==='EXTERNAL'?'vendedores':'general');
   const official=(sku:string,list=activeList)=>prices.find(price=>price.lista===list&&price.codigo===sku.trim().toUpperCase());
+  const effectivePrice=(sku:string,list=activeList)=>official(sku,list)??(list==='general'?undefined:official(sku,'general'));
   const listLabels:Record<string,string>={general:'General',vendedores:'Vendedores',mas_20:'+20 unidades'};
   const normalized=query.trim().toLocaleLowerCase('es-CO');
   const allowed=category==='EXTERNAL'?new Set<SalesCategory>(['TFI','TFF']):new Set<SalesCategory>([category]);
@@ -265,16 +266,16 @@ function ProductPicker({props,category,lines,setLines}:{props:ViewProps;category
     setLines(lines.map(line=>{
       const product=module.products.find(row=>row.id===line.productId);
       const item=props.state.inventory?.items.find(row=>row.id===line.itemId);
-      const price=(product||item)&&official(product?.sku??item!.code,list);
+      const price=(product||item)&&effectivePrice(product?.sku??item!.code,list);
       return price?{...line,unitPrice:price.precio}:line;
     }));
   };
   const addProduct=(product:PricePickerProduct)=>{
-    if(lines.some(row=>row.productId===product.productId||row.itemId===product.itemId)){
+    if(lines.some(row=>(product.productId&&row.productId===product.productId)||(product.itemId&&row.itemId===product.itemId))){
       setOpen(false);setQuery('');return;
     }
     const item=product.itemId?props.state.inventory?.items.find(row=>row.id===product.itemId):undefined;
-    const selectedPrice=official(product.sku)?.precio??product.unitPrice;
+    const selectedPrice=effectivePrice(product.sku)?.precio??product.unitPrice;
     setLines([...lines,{key:crypto.randomUUID(),category,productId:product.productId,itemId:product.itemId,description:product.description,unit:product.unit,quantity:'1.000000',unitPrice:selectedPrice,warehouseId:item?warehouses[0]?.id:undefined}]);
     setOpen(false);setQuery('');
   };
@@ -286,7 +287,7 @@ function ProductPicker({props,category,lines,setLines}:{props:ViewProps;category
     {open&&<div className="sales-product-results">{products.length?products.map(product=>{
       const item=product.itemId?props.state.inventory?.items.find(row=>row.id===product.itemId):undefined;
       const available=item?warehouses.reduce((total,warehouse)=>total+Number(salesStock(props,item.id,warehouse.id)),0):null;
-      const price=official(product.sku);
+      const price=official(product.sku);const shownPrice=effectivePrice(product.sku);
       return <button type="button" key={product.key} disabled={loading} onClick={()=>addProduct(product)}>
         <span className="sales-product-avatar"><Package size={17}/></span>
         <span><strong>{product.name}</strong><small>{product.sku}</small></span>
