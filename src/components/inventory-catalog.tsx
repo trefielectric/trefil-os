@@ -316,6 +316,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   }
 
   const actionTitle = {
+    lots: "Lotes",
+    transfers: "Traslados entre bodegas",
     real: "Inventario en tiempo real",
     opening: "Inventario de inicio",
     closing: "Inventario de cierre",
@@ -412,7 +414,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                     {action === "lots" && canOperate && selectedWarehouse?.name === "Bodega principal" && (
                       <form className="inventory-catalog-movement-form" onSubmit={async (event) => {
                         event.preventDefault();
-                        const form = new FormData(event.currentTarget);
+                        const formElement = event.currentTarget;
+                        const form = new FormData(formElement);
                         const client = getSupabaseClient();
                         if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
                         setMovementBusy(true); setMovementError("");
