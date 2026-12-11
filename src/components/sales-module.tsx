@@ -33,7 +33,6 @@ function amount(value:string){const cleaned=value.replace(/[$.\s]/g,'').replace(
 function qty(value:string){const number=Number(value.replace(',','.'));if(!Number.isFinite(number)||number<=0)throw new Error('La cantidad debe ser mayor que cero.');return number.toFixed(6);}
 
 export function SalesModule(props:ViewProps){
-  const guest=useContext(PublicWorkspace);
   const module=sales.getSalesState(props.state);const dashboard=sales.getSalesDashboard(props.state);const [tab,setTab]=useState<Tab>('summary');const [mode,setMode]=useState<Mode>(null);const [entityId,setEntityId]=useState('');
   useEffect(() => {
     const openLinkedSection = () => {
