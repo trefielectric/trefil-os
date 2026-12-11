@@ -7,7 +7,6 @@ import { SharePointCustomers } from './sharepoint-customers';
 
 import { SalesReceipts } from './sales-receipts';
 import { usePlantPrices } from './sales-plant-prices';
-import { SalesPriceImport } from './sales-price-import';
 import type { ViewProps } from './view-helpers';
 import * as sales from '@/lib/sales';
 import type { SalesCategory, SalesLine } from '@/lib/sales';
@@ -54,9 +53,8 @@ export function SalesModule(props:ViewProps){
   const open=(next:Mode,id='')=>{setEntityId(id);setMode(next);};const close=()=>{setMode(null);setEntityId('');};
   const run=(operation:(state:ViewProps['state'])=>ViewProps['state'],message:string)=>{if(props.mutate(operation,message))close();};
   return <div className="sales-module">
-    <div className="sales-tabs" role="tablist" aria-label="Apartados de Ventas">{tabs.map(({id,label,icon:Icon})=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={()=>selectTab(id)}><Icon size={15}/>{label}</button>)}</div>
-    <div className="sales-actions"><button className="button button-secondary" onClick={()=>selectTab('prices')}><BadgeDollarSign size={15}/>Lista de precios</button><button className="button button-primary" onClick={()=>open('order')}><Plus size={16}/>Nueva OP</button><button className="button button-secondary" onClick={()=>open('quote')}><FileText size={15}/>Nueva cotización</button><button className="button button-secondary" onClick={()=>open('product')}><Package size={15}/>Crear producto</button><button className="button button-secondary" onClick={()=>open('customer')}><UsersRound size={15}/>Crear cliente</button></div>
-    {tab==='summary'&&<section className="panel" style={{padding:18}}><strong>{guest?'Facturas de ejemplo':'Facturas importadas de Alegra'}</strong><p>{guest?'Prueba la búsqueda por número, cliente o estado.':'Consulta las facturas compartidas por el equipo. Los indicadores de abajo corresponden a la operación de este navegador.'}</p><a className="button button-primary" href="/facturas/">{guest?'Ver facturas de ejemplo':'Ver facturas de la empresa'}</a></section>}
+    <div className="sales-tabs" role="tablist" aria-label="Apartados principales de Ventas">{tabs.filter(({id})=>['summary','quotes','orders','invoices','prices','customers'].includes(id)).map(({id,label,icon:Icon})=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={()=>selectTab(id)}><Icon size={15}/>{label}</button>)}<details className="sales-more"><summary>Más funciones</summary><div className="sales-more-menu">{tabs.filter(({id})=>!['summary','quotes','orders','invoices','prices','customers'].includes(id)).map(({id,label,icon:Icon})=><button key={id} role="tab" aria-selected={tab===id} className={tab===id?'selected':''} onClick={event=>{selectTab(id);event.currentTarget.closest('details')?.removeAttribute('open');}}><Icon size={15}/>{label}</button>)}</div></details></div>
+    <div className="sales-actions"><button className="button button-secondary" onClick={()=>selectTab('prices')}><BadgeDollarSign size={15}/>Lista de precios</button>{['summary','quotes'].includes(tab)&&<button className="button button-primary" onClick={()=>open('quote')}><FileText size={15}/>Nueva cotización</button>}{['summary','orders'].includes(tab)&&<button className="button button-secondary" onClick={()=>open('order')}><Plus size={16}/>Nueva OP</button>}{tab==='products'&&<button className="button button-secondary" onClick={()=>open('product')}><Package size={15}/>Crear producto</button>}{tab==='customers'&&<button className="button button-secondary" onClick={()=>open('customer')}><UsersRound size={15}/>Crear cliente</button>}</div>
     {tab==='summary'&&<Summary dashboard={dashboard} module={module} onOpen={setTab}/>} 
     {tab==='products'&&<Products props={props} module={module} onOpen={open}/>}
     {tab==='orders'&&<Orders props={props} module={module} onOpen={open}/>} 
@@ -67,7 +65,7 @@ export function SalesModule(props:ViewProps){
     {tab==='warranties'&&<Warranties module={module} onOpen={open}/>} 
     {tab==='lots'&&<Lots props={props}/>} 
     {tab==='customers'&&<><AlegraCustomerCatalog/><SharePointCustomers/><Customers module={module} onOpen={open}/></>}
-    {tab==='prices'&&<Prices props={props} module={module} onOpen={open}/>} 
+    {tab==='prices'&&<Prices props={props}/>} 
     {tab==='closure'&&<Closure props={props}/>} 
     {tab==='commissions'&&<Commissions/>} 
     {tab==='inventory'&&<InventoryReadOnly props={props}/>} 
@@ -182,31 +180,26 @@ function AlegraCustomerCatalog(){
     </>:!message?<Empty title="Sin clientes importados" description="No hay coincidencias en el directorio de Alegra."/>:null}
   </Panel>;
 }
-function Prices({props,module,onOpen}:{props:ViewProps;module:ReturnType<typeof sales.getSalesState>;onOpen:(mode:Mode)=>void}){
+function Prices({props}:{props:ViewProps}){
   const {prices,loading,message}=usePlantPrices();
   const [search,setSearch]=useState('');
-  const query=search.trim().toLocaleUpperCase('es-CO');
-  const inventory=props.state.inventory?.items??[];
-  const allCodes=Array.from(new Set([...inventory.filter(item=>item.active&&item.inventoryType==='finished'&&/^PT-\\d{4}$/i.test(item.code)).map(item=>item.code.trim().toUpperCase()),...prices.map(row=>row.codigo.trim().toUpperCase())])).sort();
-  const codes=allCodes.filter(code=>!query||code.includes(query)||module.products.some(product=>product.sku.trim().toUpperCase()===code&&product.name.toLocaleUpperCase('es-CO').includes(query))||inventory.some(item=>item.code.trim().toUpperCase()===code&&item.description.toLocaleUpperCase('es-CO').includes(query)));
-  const productName=(code:string)=>module.products.find(row=>row.sku.trim().toUpperCase()===code)?.name??inventory.find(row=>row.code.trim().toUpperCase()===code)?.description??'Referencia del catálogo autorizado';
-  const priceFor=(code:string,list:string)=>prices.find(row=>row.codigo===code&&row.lista===list);
-  const latest=(code:string)=>prices.filter(row=>row.codigo===code).map(row=>row.vigente).sort().at(-1)??'—';
-  const listName:Record<string,string>={general:'General',vendedores:'Vendedores',mas_20:'+20 unidades'};
-  return <>
-    <div className="sales-actions sales-actions-inner"><button className="button button-secondary" onClick={()=>onOpen('price')}><Plus size={15}/>Registrar precio manual</button></div>
-    <Panel title="Lista de precios" description="Tarifas vinculadas por SKU. Selecciona la lista al crear una cotización u orden; la factura conserva exactamente los precios aprobados en esa orden.">
-      <div className="sales-catalog-toolbar"><label className="sales-catalog-search"><Search size={17}/><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar por SKU o producto"/></label><span className="sales-source-note">{allCodes.length} SKU autorizados · {new Set(prices.map(row=>row.codigo)).size} con tarifas</span></div>
-      {message&&<p className="sales-source-note" role="status">{message}</p>}
-      {loading?<p className="sales-source-note">Consultando tarifas oficiales…</p>:codes.length?<Table heads={['SKU','Producto','General','Vendedores','+20 unidades','Vigencia']}>{codes.map(code=><tr key={code}><td><strong>{code}</strong></td><td>{productName(code)}</td>{['general','vendedores','mas_20'].map(list=>{const row=priceFor(code,list);return <td className="numeric" key={list}>{row?formatCOP(row.precio):'Pendiente'}{row&&<small>{listName[list]}</small>}</td>})}<td>{latest(code)}</td></tr>)}</Table>:<Empty title={prices.length?'Sin coincidencias':'Aún no hay precios cargados'} description={prices.length?'Prueba con otro SKU o nombre.':'Carga el Excel autorizado abajo. Solo se integrarán las filas marcadas APLICAR; no se crearán ni cambiarán productos.'}/>}
-    </Panel>
-    <Panel title="Cargar lista desde Excel" description="El archivo se valida contra el catálogo de 285 referencias PT. Las filas marcadas REVISAR y SIN PRECIO se excluyen.">
-      <SalesPriceImport/>
-    </Panel>
-    <Panel title="Listas manuales de Ventas" description="Las versiones existentes se conservan; sus precios siguen disponibles para consulta.">
-      {module.priceLists.length?<Table heads={['Lista','Vigencia','Versión','Estado']}>{module.priceLists.slice().reverse().map(row=><tr key={row.id}><td><strong>{row.name}</strong><small>{row.lines.length} precios</small></td><td>{row.effectiveFrom}</td><td>v{row.version}</td><td><Badge tone={row.active?'green':'neutral'}>{row.active?'Vigente':'Histórica'}</Badge></td></tr>)}</Table>:<Empty title="Sin listas manuales" description="Las tarifas autorizadas por SKU se administran en el catálogo anterior."/ >}
-    </Panel>
-  </>;
+  const [pricedOnly,setPricedOnly]=useState(false);
+  const inventory=props.state.inventory?.items.filter(item=>item.active&&item.inventoryType==='finished')??[];
+  const query=search.trim().toLocaleLowerCase('es-CO');
+  const codes=Array.from(new Set([...inventory.map(item=>item.code.trim().toUpperCase()),...prices.map(row=>row.codigo.trim().toUpperCase())])).sort();
+  const rows=codes.filter(code=>{
+    const item=inventory.find(row=>row.code.trim().toUpperCase()===code);
+    const hasPrice=prices.some(row=>row.codigo.trim().toUpperCase()===code);
+    return (!pricedOnly||hasPrice)&&(!query||code.toLocaleLowerCase('es-CO').includes(query)||(item?.description??'').toLocaleLowerCase('es-CO').includes(query));
+  });
+  const itemFor=(code:string)=>inventory.find(row=>row.code.trim().toUpperCase()===code);
+  const priceFor=(code:string,list:string)=>prices.find(row=>row.codigo.trim().toUpperCase()===code&&row.lista===list);
+  const lastDate=(code:string)=>prices.filter(row=>row.codigo.trim().toUpperCase()===code).map(row=>row.vigente).sort().at(-1)??'—';
+  return <Panel title="Lista de precios" description="Consulta de solo lectura. Producción es el origen de las tarifas; cada precio se vincula al SKU y se conserva al finalizar la factura.">
+    <div className="sales-catalog-toolbar"><label className="sales-catalog-search"><Search size={17}/><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar por SKU o producto"/></label><button className={pricedOnly?'selected':''} onClick={()=>setPricedOnly(value=>!value)}>{pricedOnly?'Mostrando con precio':'Mostrar solo con precio'}</button><span className="sales-source-note">{prices.length?new Set(prices.map(row=>row.codigo)).size:0} SKU con tarifa vigente</span></div>
+    {message&&<p className="sales-source-note" role="status">{message}</p>}
+    {loading?<p className="sales-source-note">Consultando tarifas de Producción…</p>:rows.length?<Table heads={['SKU','Producto','General','Vendedores','+20 unidades','Vigente desde']}>{rows.map(code=><tr key={code}><td><strong>{code}</strong></td><td>{itemFor(code)?.description??'Referencia comercial'}</td>{['general','vendedores','mas_20'].map(list=>{const row=priceFor(code,list);return <td className="numeric" key={list}>{row?formatCOP(row.precio):'Pendiente'}</td>})}<td>{lastDate(code)}</td></tr>)}</Table>:<Empty title={prices.length?'Sin coincidencias':'Aún no hay tarifas sincronizadas'} description={prices.length?'Prueba otra búsqueda.':'Esta pantalla consulta las tarifas publicadas desde Producción. El Excel autorizado no se carga ni se edita desde Ventas.'}/>}
+  </Panel>;
 }
 function Lots({props}:{props:ViewProps}){const lots=props.state.inventory?.lots??[];return <Panel title="Lotes recibidos desde Producción" description="Ventas confirma cantidades y distribución; Inventarios incorpora una sola entrada cuando ambas conformidades coinciden.">{lots.length?<Table heads={['Lote','Fecha','Distribución','Conformidades y estado']}>{lots.slice().reverse().map(row=><tr key={row.id}><td><strong>{row.reference}</strong></td><td>{row.date}</td><td>{row.lines.map(line=>`${props.state.inventory?.warehouses.find(item=>item.id===line.warehouseId)?.name}: ${Number(line.quantity)}`).join(' · ')}</td><td>{row.conformities.length} documentos<small><Badge tone={row.status==='accepted'?'green':row.status==='disputed'?'red':'orange'}>{row.status}</Badge></small></td></tr>)}</Table>:<Empty title="Sin lotes pendientes" description="Los lotes se crean en Producción/Inventarios y aparecen aquí para conformidad de Ventas."/>}</Panel>}
 function Closure({props}:{props:ViewProps}){const counts=props.state.inventory?.counts.filter(row=>row.inventoryType==='finished')??[];const closures=props.state.inventory?.monthClosures.filter(row=>row.inventoryType==='finished')??[];return <div className="sales-grid"><Panel title="Conteo ciego diario de Producto Terminado" description="El conteo no ajusta existencias; cualquier diferencia bloquea el cierre hasta resolverse o autorizarse.">{counts.filter(row=>row.purpose==='daily').length?<div className="sales-activity">{counts.filter(row=>row.purpose==='daily').slice(-8).reverse().map(row=><button key={row.id}><span><strong>{row.sourceReference}</strong><small>{row.date} · {row.responsible}</small></span><Badge tone={row.lines.every(line=>line.difference==='0.000000')?'green':'red'}>{row.lines.every(line=>line.difference==='0.000000')?'Cuadrado':'Con diferencia'}</Badge></button>)}</div>:<Empty title="Sin conteos diarios" description="Ejecuta el conteo ciego en Inventarios; Ventas consulta su resultado."/>}</Panel><Panel title="Cortes mensuales" description="Cada cierre conserva su versión e incidencias, sin compensar bodegas.">{closures.length?<div className="sales-activity">{closures.slice().reverse().map(row=><button key={row.id}><span><strong>{row.month}</strong><small>Versión {row.version} · {row.closedAt.slice(0,10)}</small></span><Badge tone={row.report.reconciled?'green':'orange'}>{row.report.reconciled?'Conciliado':'Con novedades'}</Badge></button>)}</div>:<Empty title="Sin cierres mensuales" description="El cierre se realiza desde Inventarios con actas completas."/>}</Panel></div>}
