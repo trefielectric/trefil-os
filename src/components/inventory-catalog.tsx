@@ -47,7 +47,7 @@ type ReturnHistoryRow = {
   id: string; serial: string | null; inventory_type: InventoryType; document_date: string;
   origin_kind: string; external_customer_code: string | null; invoice_number: string | null;
   note: string | null; status: string; warehouse_name: string; items: BatchItem[];
-  external_registered: boolean; differences: Array<{ item_id: string; documented_code: string | null; internal_quantity: number | null; external_quantity: number | null }>;
+  external_registered: boolean; differences: Array<{ item_id: string; documented_code: string | null; internal_quantity: number | null; external_quantity: number | null; difference_kind?: string; internal_date?: string; external_date?: string }>;
 };
 type WarrantyHistoryRow = {
   id: string; serial: string | null; inventory_type: InventoryType; document_date: string;
@@ -509,7 +509,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                                       <td><ul>{entry.items.map((item) => <li key={item.item_id}><strong>{item.documented_code ?? "—"}</strong> · {item.item_reference ?? "—"} — {Number(item.quantity).toLocaleString("es-CO")} {item.presentation_unit ?? ""}</li>)}</ul></td>
                                       <td>{entry.origin_kind === "external"
                                         ? !entry.external_registered ? "Pendiente del registro del vendedor"
-                                          : entry.differences.length ? <span>{entry.differences.map((diff) => `${diff.documented_code ?? diff.item_id}: interno ${diff.internal_quantity ?? 0}, externo ${diff.external_quantity ?? 0}`).join(" · ")}</span>
+                                          : entry.differences.length ? <span>{entry.differences.map((diff) => diff.difference_kind === "date" ? `Fecha: interna ${diff.internal_date}, externa ${diff.external_date}` : `${diff.documented_code ?? diff.item_id}: interno ${diff.internal_quantity ?? 0}, externo ${diff.external_quantity ?? 0}`).join(" · ")}</span>
                                             : "Coincide: lista para cerrar"
                                         : entry.origin_kind === "sales_invoice" ? "Vinculada a Ventas" : "Registro anterior"}
                                       </td>
