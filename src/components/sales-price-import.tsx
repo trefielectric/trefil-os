@@ -171,9 +171,23 @@ export function SalesPriceImport() {
     try {
       const { data: sessionData, error: sessionError } = await client.auth.getSession();
       if (sessionError || !sessionData.session) throw new Error("Inicia sesión en Equipo para cargar precios.");
+      const current = await client.rpc("plant_current_prices");
+      if (current.error) throw new Error("No se pudieron verificar los precios ya cargados.");
+      const keyOf = (row: {lista:string;codigo:string;precio:string|number;vigente:string}) =>
+        [row.lista,row.codigo.trim().toUpperCase(),Number(row.precio).toFixed(2),row.vigente].join("|");
+      const existing = new Set((current.data ?? []).map((row: {lista:string;codigo:string;precio:string|number;vigente:string}) => keyOf(row)));
+      const pending = plan.entries.filter(entry => !existing.has(keyOf({lista:entry.list,codigo:entry.sku,precio:entry.price,vigente:entry.effectiveDate})));
+      const alreadyLoaded = plan.entries.length - pending.length;
+      if (!pending.length) {
+        setDone(plan.entries.length);
+        setNotice("Estas tarifas ya estaban cargadas con la misma vigencia. No se crearon duplicados.");
+        window.dispatchEvent(new Event("trefil:prices-updated"));
+        return;
+      }
+      if (alreadyLoaded) setNotice(alreadyLoaded + " tarifas ya estaban cargadas; solo se agregarán las pendientes.");
       const batchSize = 8;
-      for (let start = 0; start < plan.entries.length; start += batchSize) {
-        const batch = plan.entries.slice(start, start + batchSize);
+      for (let start = 0; start < pending.length; start += batchSize) {
+        const batch = pending.slice(start, start + batchSize);
         await Promise.all(batch.map(async (entry) => {
           const key = [entry.list, entry.sku, entry.effectiveDate, entry.price].join("|");
           const target = await deterministicUuid("sales-price-target|" + key);
@@ -196,10 +210,10 @@ export function SalesPriceImport() {
           });
           if (rpcError) throw new Error(entry.sku + " · " + listNames[entry.list] + ": " + rpcError.message);
         }));
-        setDone(Math.min(start + batch.length, plan.entries.length));
+        setDone(alreadyLoaded + Math.min(start + batch.length, pending.length));
       }
       window.dispatchEvent(new Event("trefil:prices-updated"));
-      setNotice("Precios cargados y vinculados por SKU. Solo se incluyeron las filas APLICAR.");
+      setNotice((pending.length) + " tarifas cargadas por SKU; " + alreadyLoaded + " ya existían. Solo se incluyeron filas APLICAR.");
     } catch (cause) {
       setError((cause instanceof Error ? cause.message : "No se pudo completar la carga.") +
         " Se guardan con trazabilidad y puedes reintentar el mismo archivo sin duplicar las líneas ya cargadas.");
