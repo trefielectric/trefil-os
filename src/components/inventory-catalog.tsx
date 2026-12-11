@@ -97,18 +97,18 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const materialThird = type === "materiales_terceros";
   const title = TYPES.find((item) => item.id === type)?.name ?? "Inventarios";
   const globalItems = useData<GlobalSnapshot>(
-    "inventory_catalog_all_items_snapshot",
-    { p_search: search, p_page: page },
+    "inventory_catalog_type_items_snapshot",
+    { p_inventory_type: type, p_search: search, p_page: page },
     !guest && view === "warehouse" && (action === "returns" || action === "warranty"),
   );
   const returnHistory = useData<HistorySnapshot>(
-    "inventory_catalog_returns_snapshot",
-    { p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
+    "inventory_catalog_returns_type_snapshot",
+    { p_inventory_type: type, p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
     !guest && view === "warehouse" && action === "returns" && Boolean(selectedWarehouse?.name),
   );
   const warrantyHistory = useData<HistorySnapshot>(
-    "inventory_catalog_warranty_snapshot",
-    { p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
+    "inventory_catalog_warranty_type_snapshot",
+    { p_inventory_type: type, p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
     !guest && view === "warehouse" && action === "warranty" && Boolean(selectedWarehouse?.name),
   );
 
@@ -217,7 +217,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     const client = getSupabaseClient();
     if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
     setMovementBusy(true); setMovementError(""); setMessage("");
-    const { error } = await client.rpc("inventory_catalog_record_return", {
+    const { error } = await client.rpc("inventory_catalog_record_return_type", {
+      p_inventory_type: type,
       p_item_id: String(values.get("item_id") ?? ""),
       p_warehouse_id: String(values.get("warehouse_id") ?? ""),
       p_quantity: Number(values.get("quantity")),
@@ -238,7 +239,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     const client = getSupabaseClient();
     if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
     setMovementBusy(true); setMovementError(""); setMessage("");
-    const { error } = await client.rpc("inventory_catalog_register_warranty", {
+    const { error } = await client.rpc("inventory_catalog_register_warranty_type", {
+      p_inventory_type: type,
       p_item_id: String(values.get("item_id") ?? ""),
       p_warehouse_id: String(values.get("warehouse_id") ?? ""),
       p_quantity: Number(values.get("quantity")),
@@ -347,11 +349,11 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                 {action === "returns" || action === "warranty" ? (
                   <section className="inventory-catalog-movement">
                     <p>{action === "returns"
-                      ? "Busca cualquier artículo de los inventarios. La devolución aumenta la existencia en la bodega que selecciones."
-                      : "Busca cualquier artículo de los inventarios. La garantía queda pendiente y separada de las existencias disponibles hasta su revisión."}</p>
+                      ? "Busca artículos de este inventario. La devolución aumenta su existencia en la bodega que selecciones."
+                      : "Busca artículos de este inventario. La garantía queda pendiente y separada de las existencias disponibles hasta su revisión."}</p>
                     <label className="inventory-catalog-search">
-                      Buscar producto por SKU, nombre o inventario
-                      <input type="search" value={search} maxLength={120} placeholder="Escribe SKU, nombre o tipo de inventario" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
+                      Buscar producto por SKU, nombre o referencia
+                      <input type="search" value={search} maxLength={120} placeholder="Escribe un SKU o nombre de este inventario" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
                     </label>
                     {globalItems.error ? <Failure message={globalItems.error} retry={globalItems.reload} /> : !globalItems.data ? <p role="status">Cargando artículos de todos los inventarios…</p> : (
                       <>
