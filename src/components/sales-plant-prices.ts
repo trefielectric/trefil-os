@@ -59,12 +59,14 @@ export function usePlantPrices() {
     };
     const { data } = client.auth.onAuthStateChange(refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener("trefil:prices-updated", refresh);
     refresh();
     return () => {
       ++version;
       clearTimeout(timer);
       data.subscription.unsubscribe();
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("trefil:prices-updated", refresh);
     };
   }, [guest]);
   return { prices, loading, message };
