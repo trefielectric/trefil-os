@@ -58,6 +58,8 @@ type HistorySnapshot<T> = { items: T[]; total: number; page: number; page_size: 
 type SalesInvoice = { id: string; invoice: string; customer_name: string; created: string; seq: number };
 type SalesInvoiceSnapshot = { items: SalesInvoice[]; total: number; page: number; page_size: number };
 type Permissions = { can_operate?: boolean; can_manage?: boolean };
+type LotRow = { id: string; serial: string; item_id: string; documented_code: string | null; item_reference: string | null; variant: string | null; presentation_unit: string | null; source_kind: "purchase" | "manufacture"; source_reference: string; unit_cost: number | null; received_on: string; original_quantity: number; current_quantity: number; warehouse_name: string };
+type LotSnapshot = { items: LotRow[]; total: number; page: number; page_size: number };
 
 function localDate() {
   const now = new Date();
@@ -68,7 +70,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const guest = useContext(PublicWorkspace);
   const [type, setType] = useState<InventoryType>("producto_terminado");
   const [view, setView] = useState<"items" | "warehouses" | "warehouse">("items");
-  const [action, setAction] = useState<"real" | "opening" | "closing" | "initial" | "adjustment" | "returns" | "warranty">("real");
+  const [action, setAction] = useState<"real" | "opening" | "closing" | "initial" | "adjustment" | "lots" | "transfers" | "returns" | "warranty">("real");
   const [movementLines, setMovementLines] = useState<MovementLine[]>([{ key: "line-1", item_id: "", quantity: "" }]);
   const [returnOrigin, setReturnOrigin] = useState<"external" | "sales_invoice">("external");
   const [externalCustomerCode, setExternalCustomerCode] = useState<"OG" | "SH">("OG");
@@ -76,6 +78,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const [salesOrderId, setSalesOrderId] = useState("");
   const [movementError, setMovementError] = useState("");
   const [movementBusy, setMovementBusy] = useState(false);
+  const [transferLot, setTransferLot] = useState<LotRow | null>(null);
   const [closingReturnId, setClosingReturnId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
@@ -112,6 +115,11 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     "inventory_catalog_type_items_snapshot",
     { p_inventory_type: type, p_search: search, p_page: page },
     !guest && view === "warehouse" && (action === "returns" || action === "warranty"),
+  );
+  const lotHistory = useData<LotSnapshot>(
+    "inventory_catalog_lots_snapshot",
+    { p_inventory_type: type, p_warehouse_id: warehouseId, p_search: search, p_page: page },
+    !guest && view === "warehouse" && (action === "lots" || action === "transfers") && Boolean(warehouseId),
   );
   const salesInvoices = useData<SalesInvoiceSnapshot>(
     "inventory_catalog_sales_invoice_snapshot",
@@ -217,7 +225,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     const rpc = action === "initial"
       ? client.rpc("inventory_catalog_record_initial", common)
       : action === "adjustment"
-        ? client.rpc("inventory_catalog_adjust", { p_item_id: item.id, p_warehouse_id: warehouseId, p_delta: quantity, p_note: note })
+        ? client.rpc("inventory_catalog_adjust_v2", { p_item_id: item.id, p_warehouse_id: warehouseId, p_delta: quantity, p_source_kind: String(values.get("source_kind") ?? ""), p_support_reference: String(values.get("support_reference") ?? "").trim(), p_note: note })
         : client.rpc("inventory_catalog_record_daily_count", {
             ...common,
             p_kind: action,
@@ -308,6 +316,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   }
 
   const actionTitle = {
+    lots: "Lotes",
+    transfers: "Traslados entre bodegas",
     real: "Inventario en tiempo real",
     opening: "Inventario de inicio",
     closing: "Inventario de cierre",
@@ -341,7 +351,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
               </div>
               <div className="inventory-catalog-heading-actions">
                 <button type="button" className="inventory-catalog-create" onClick={() => { setCreateError(""); setCreateOpen(true); }}>Crear nuevo</button>
-                {!materialThird && view !== "warehouse" && (
+                {view !== "warehouse" && (
                   <nav className="inventory-catalog-tabs" aria-label="Contenido del inventario">
                     <button type="button" aria-pressed={view === "items"} onClick={() => { setView("items"); setWarehouseId(""); }}>Ítems</button>
                     <button type="button" aria-pressed={view === "warehouses"} onClick={() => setView("warehouses")}>Bodegas</button>
@@ -369,7 +379,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                 </form>
               </div>
             )}
-            {view === "warehouses" && !materialThird ? (
+            {view === "warehouses" ? (
               warehouseList.error ? <Failure message={warehouseList.error} retry={warehouseList.reload} /> :
               !warehouseList.data ? <p role="status">Cargando bodegas…</p> : (
                 <div className="inventory-catalog-warehouses">
@@ -384,7 +394,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                   ))}
                 </div>
               )
-            ) : view === "warehouse" && !materialThird ? (
+            ) : view === "warehouse" ? (
               <>
                 <nav className="inventory-catalog-actions" aria-label="Funciones de bodega">
                   <button type="button" aria-pressed={action === "real"} onClick={() => chooseAction("real")}>Inventario en tiempo real</button>
@@ -392,11 +402,103 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                   {canOperate && <button type="button" aria-pressed={action === "closing"} onClick={() => chooseAction("closing")}>Inventario de cierre</button>}
                   {creator && <button type="button" aria-pressed={action === "initial"} onClick={() => chooseAction("initial")}>Ingresar inventario inicial</button>}
                   {creator && <button type="button" aria-pressed={action === "adjustment"} onClick={() => chooseAction("adjustment")}>Ajuste de inventario</button>}
+                  <button type="button" aria-pressed={action === "lots"} onClick={() => chooseAction("lots")}>Lotes</button>
+                  <button type="button" aria-pressed={action === "transfers"} onClick={() => chooseAction("transfers")}>Traslados</button>
                   <button type="button" aria-pressed={action === "returns"} onClick={() => chooseAction("returns")}>Devoluciones</button>
                   <button type="button" aria-pressed={action === "warranty"} onClick={() => chooseAction("warranty")}>Garantías</button>
                 </nav>
                 {action !== "real" && !canOperate && !creator && <p role="status">Tu perfil no tiene acceso a esta función.</p>}
-                {action === "returns" || action === "warranty" ? (
+                {action === "lots" || action === "transfers" ? (
+                  <section className="inventory-catalog-movement">
+                    {action === "lots" && selectedWarehouse?.name !== "Bodega principal" && <p className="inventory-catalog-origin">Los lotes se reciben en Bodega principal y se trasladan a esta bodega cuando pasan a despachos.</p>}
+                    {action === "lots" && canOperate && selectedWarehouse?.name === "Bodega principal" && (
+                      <form className="inventory-catalog-movement-form" onSubmit={async (event) => {
+                        event.preventDefault();
+                        const formElement = event.currentTarget;
+                        const form = new FormData(formElement);
+                        const client = getSupabaseClient();
+                        if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+                        setMovementBusy(true); setMovementError("");
+                        const { data, error } = await client.rpc("inventory_catalog_create_lot", {
+                          p_item_id: String(form.get("item_id") ?? ""),
+                          p_warehouse_id: warehouseId,
+                          p_source_kind: String(form.get("source_kind") ?? "purchase"),
+                          p_source_reference: String(form.get("source_reference") ?? "").trim(),
+                          p_unit_cost: form.get("unit_cost") ? Number(form.get("unit_cost")) : null,
+                          p_quantity: Number(form.get("quantity")),
+                          p_received_on: String(form.get("received_on") ?? localDate()),
+                          p_note: String(form.get("note") ?? "").trim(),
+                        });
+                        setMovementBusy(false);
+                        if (error) { setMovementError(error.message); return; }
+                        setMessage(`Lote ${(data as {serial?:string})?.serial ?? ""} ingresado a ${selectedWarehouse?.name ?? "la bodega"}.`);
+                        lotHistory.reload(); rows.reload();
+                        formElement.reset();
+                      }}>
+                        <p className="inventory-catalog-origin">Cada ingreso crea un nuevo LP consecutivo. El conteo se registra al recibir; después el control diario se hace sobre la existencia total. La fuente debe ser factura de proveedor u OT.</p>
+                        <label>Ítem
+                          <select name="item_id" required><option value="">Selecciona un ítem</option>{(globalItems.data?.items ?? rows.data?.items ?? []).map((item) => <option key={item.id} value={item.id}>{item.documented_code ?? "Sin SKU"} · {item.reference ?? "Sin descripción"}</option>)}</select>
+                        </label>
+                        <label>Origen
+                          <select name="source_kind" required><option value="purchase">Compra</option><option value="manufacture">Fabricación</option></select>
+                        </label>
+                        <label>Número de factura de proveedor u OT<input name="source_reference" required maxLength={120} placeholder="Factura proveedor u OT" /></label>
+                        <label>Precio unitario de compra (solo compra)<input name="unit_cost" type="number" min="0" step="any" placeholder="Precio unitario" /></label>
+                        <label>Cantidad recibida<input name="quantity" type="number" min="0.000001" step="any" required /></label>
+                        <label>Fecha de ingreso<input name="received_on" type="date" defaultValue={localDate()} required /></label>
+                        <label>Observación<input name="note" maxLength={500} placeholder="Detalle del ingreso" /></label>
+                        <button type="submit" disabled={movementBusy}>{movementBusy ? "Guardando…" : "Crear lote"}</button>
+                      </form>
+                    )}
+                    {action === "transfers" && canOperate && transferLot && (
+                      <form className="inventory-catalog-movement-form" onSubmit={async (event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        const client = getSupabaseClient();
+                        if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+                        setMovementBusy(true); setMovementError("");
+                        const { error } = await client.rpc("inventory_catalog_transfer_lot", {
+                          p_lot_id: transferLot.id,
+                          p_from_warehouse_id: warehouseId,
+                          p_to_warehouse_id: String(form.get("to_warehouse_id") ?? ""),
+                          p_quantity: Number(form.get("quantity")),
+                          p_occurred_on: String(form.get("occurred_on") ?? localDate()),
+                          p_note: String(form.get("note") ?? "").trim(),
+                        });
+                        setMovementBusy(false);
+                        if (error) { setMovementError(error.message); return; }
+                        setMessage(`Traslado parcial o total del lote ${transferLot.serial} registrado.`);
+                        setTransferLot(null); lotHistory.reload(); rows.reload();
+                      }}>
+                        <strong>Trasladar {transferLot.serial} · disponible {Number(transferLot.current_quantity).toLocaleString("es-CO")}</strong>
+                        <label>Destino
+                          <select name="to_warehouse_id" required>{warehouses.filter((w) => w.id !== warehouseId).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+                        </label>
+                        <label>Cantidad<input name="quantity" type="number" min="0.000001" max={transferLot.current_quantity} step="any" required /></label>
+                        <label>Fecha<input name="occurred_on" type="date" defaultValue={localDate()} required /></label>
+                        <label>Observación<input name="note" maxLength={500} placeholder="Motivo del traslado" /></label>
+                        <button type="submit" disabled={movementBusy}>{movementBusy ? "Guardando…" : "Confirmar traslado"}</button>
+                        <button type="button" onClick={() => setTransferLot(null)}>Cancelar</button>
+                      </form>
+                    )}
+                    {!lotHistory.data ? <p role="status">Cargando lotes…</p> : lotHistory.data.items.length === 0 ? <p>No hay lotes en esta bodega.</p> : (
+                      <div className="hub-table inventory-catalog-table"><table>
+                        <thead><tr><th>Lote</th><th>Ítem</th><th>Origen</th><th>Ingreso</th><th>Cantidad ingresada</th><th>Disponible aquí</th><th>Traslado</th></tr></thead>
+                        <tbody>{lotHistory.data.items.map((lot) => <tr key={lot.id}>
+                          <td><strong>{lot.serial}</strong></td>
+                          <td>{lot.documented_code ?? "—"} · {lot.item_reference ?? "—"}{lot.variant && <small>{lot.variant}</small>}</td>
+                          <td>{lot.source_kind === "purchase" ? "Compra" : "Fabricación"} · {lot.source_reference}{lot.unit_cost != null && <small>Compra unitaria: {Number(lot.unit_cost).toLocaleString("es-CO")}</small>}</td>
+                          <td>{lot.received_on}</td><td>{Number(lot.original_quantity).toLocaleString("es-CO")} {lot.presentation_unit ?? ""}</td>
+                          <td>{Number(lot.current_quantity).toLocaleString("es-CO")} {lot.presentation_unit ?? ""}</td>
+                          <td>{action === "transfers" && canOperate && Number(lot.current_quantity) > 0 && <button type="button" onClick={() => setTransferLot(lot)}>Trasladar</button>}</td>
+                        </tr>)}</tbody>
+                      </table></div>
+                    )}
+                    {movementError && <p role="alert">{movementError}</p>}
+                    {lotHistory.error && <Failure message={lotHistory.error} retry={lotHistory.reload} />}
+                    {lotHistory.data && <Pages page={page} size={lotHistory.data.page_size} total={lotHistory.data.total} change={setPage} />}
+                  </section>
+                ) : action === "returns" || action === "warranty" ? (
                   <section className="inventory-catalog-movement">
                     <p>{action === "returns"
                       ? "Busca artículos de este inventario. La devolución aumenta su existencia en la bodega que selecciones."
@@ -601,7 +703,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                                   <td>{item.current_quantity == null ? "Sin inventario inicial" : expected.toLocaleString("es-CO")}</td>
                                   <td colSpan={3}>{mayRecord ? <form className="inventory-catalog-entry" onSubmit={(event) => saveEntry(item, event)}>
                                     <input name="quantity" type="number" step={action === "initial" ? "any" : "any"} min={action === "initial" ? 0 : undefined} required placeholder={action === "initial" ? "Cantidad inicial" : "Diferencia (+/-)"} aria-label={action === "initial" ? "Cantidad inicial" : "Diferencia"} />
-                                    <input name="note" required maxLength={500} placeholder="Motivo u observación" aria-label="Motivo u observación" />
+                                    {action === "adjustment" && <><select name="source_kind" required aria-label="Origen"><option value="">Origen</option><option value="purchase">Compra</option><option value="manufacture">Fabricación</option></select><input name="support_reference" required maxLength={120} placeholder="Factura proveedor u OT" aria-label="Factura proveedor u OT" /></>}
+                                    <input name="note" required maxLength={500} placeholder={action === "adjustment" ? "Motivo trazable del ajuste" : "Observación"} aria-label="Motivo u observación" />
                                     <button type="submit" disabled={saving === item.id}>{saving === item.id ? "Guardando…" : "Guardar"}</button>
                                     {rowErrors[item.id] && <span role="alert">{rowErrors[item.id]}</span>}
                                   </form> : action === "initial" && item.current_quantity != null ? <span>Inventario inicial ya registrado; no se puede repetir.</span> : <span>Sin permiso</span>}</td>
