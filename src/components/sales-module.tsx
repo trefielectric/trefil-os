@@ -186,8 +186,9 @@ function Prices({props,module,onOpen}:{props:ViewProps;module:ReturnType<typeof 
   const {prices,loading,message}=usePlantPrices();
   const [search,setSearch]=useState('');
   const query=search.trim().toLocaleUpperCase('es-CO');
-  const codes=Array.from(new Set(prices.map(row=>row.codigo))).filter(code=>!query||code.includes(query)||module.products.some(product=>product.sku.toUpperCase()===code&&product.name.toLocaleUpperCase('es-CO').includes(query))||props.state.inventory?.items.some(item=>item.code.toUpperCase()===code&&item.description.toLocaleUpperCase('es-CO').includes(query))).sort();
   const inventory=props.state.inventory?.items??[];
+  const allCodes=Array.from(new Set([...inventory.filter(item=>item.active&&item.inventoryType==='finished'&&/^PT-\\d{4}$/i.test(item.code)).map(item=>item.code.trim().toUpperCase()),...prices.map(row=>row.codigo.trim().toUpperCase())])).sort();
+  const codes=allCodes.filter(code=>!query||code.includes(query)||module.products.some(product=>product.sku.trim().toUpperCase()===code&&product.name.toLocaleUpperCase('es-CO').includes(query))||inventory.some(item=>item.code.trim().toUpperCase()===code&&item.description.toLocaleUpperCase('es-CO').includes(query)));
   const productName=(code:string)=>module.products.find(row=>row.sku.trim().toUpperCase()===code)?.name??inventory.find(row=>row.code.trim().toUpperCase()===code)?.description??'Referencia del catálogo autorizado';
   const priceFor=(code:string,list:string)=>prices.find(row=>row.codigo===code&&row.lista===list);
   const latest=(code:string)=>prices.filter(row=>row.codigo===code).map(row=>row.vigente).sort().at(-1)??'—';
@@ -195,7 +196,7 @@ function Prices({props,module,onOpen}:{props:ViewProps;module:ReturnType<typeof 
   return <>
     <div className="sales-actions sales-actions-inner"><button className="button button-secondary" onClick={()=>onOpen('price')}><Plus size={15}/>Registrar precio manual</button></div>
     <Panel title="Lista de precios" description="Tarifas vinculadas por SKU. Selecciona la lista al crear una cotización u orden; la factura conserva exactamente los precios aprobados en esa orden.">
-      <div className="sales-catalog-toolbar"><label className="sales-catalog-search"><Search size={17}/><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar por SKU o producto"/></label><span className="sales-source-note">{new Set(prices.map(row=>row.codigo)).size} productos con tarifas</span></div>
+      <div className="sales-catalog-toolbar"><label className="sales-catalog-search"><Search size={17}/><input type="search" value={search} onChange={event=>setSearch(event.target.value)} placeholder="Buscar por SKU o producto"/></label><span className="sales-source-note">{allCodes.length} SKU autorizados · {new Set(prices.map(row=>row.codigo)).size} con tarifas</span></div>
       {message&&<p className="sales-source-note" role="status">{message}</p>}
       {loading?<p className="sales-source-note">Consultando tarifas oficiales…</p>:codes.length?<Table heads={['SKU','Producto','General','Vendedores','+20 unidades','Vigencia']}>{codes.map(code=><tr key={code}><td><strong>{code}</strong></td><td>{productName(code)}</td>{['general','vendedores','mas_20'].map(list=>{const row=priceFor(code,list);return <td className="numeric" key={list}>{row?formatCOP(row.precio):'Pendiente'}{row&&<small>{listName[list]}</small>}</td>})}<td>{latest(code)}</td></tr>)}</Table>:<Empty title={prices.length?'Sin coincidencias':'Aún no hay precios cargados'} description={prices.length?'Prueba con otro SKU o nombre.':'Carga el Excel autorizado abajo. Solo se integrarán las filas marcadas APLICAR; no se crearán ni cambiarán productos.'}/>}
     </Panel>
