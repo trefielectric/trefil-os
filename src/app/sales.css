@@ -65,3 +65,11 @@
 .receipt-editor-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:15px;border-bottom:1px solid #e0e7ef}.receipt-editor-row:last-child{border:0}.receipt-editor-row-title{grid-column:1/-1}.receipt-editor-row-title button{display:grid;place-items:center;color:#9a4e4e}.receipt-application-row{grid-template-columns:repeat(3,minmax(0,1fr))}.receipt-form input[type=file]{padding:7px;background:#fff}.receipt-form .field small{display:block;margin-top:5px;color:#8291a5;font-size:8px}
 @media(max-width:1050px){.sales-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.sales-grid{grid-template-columns:1fr}}
 @media(max-width:700px){.sales-stats{grid-template-columns:1fr}.sales-actions{justify-content:stretch}.sales-actions .button{flex:1}.sales-form{grid-template-columns:1fr}.sales-form .field.full,.sales-form-actions,.sales-form-note{grid-column:auto}.sales-table{min-width:720px}.sales-catalog-toolbar{grid-template-columns:1fr}.sales-catalog-filters{overflow:auto}.sales-selected-line{grid-template-columns:1fr 1fr}.sales-selected-line>div{grid-column:1/-1}.receipt-card-head,.receipt-movement{align-items:flex-start;flex-direction:column}.receipt-card-total{justify-items:start}.receipt-summary{grid-template-columns:1fr}.receipt-summary span+span{border-top:1px solid #e8edf3;border-left:0}.receipt-editor-row,.receipt-application-row{grid-template-columns:1fr}.receipt-editor-row-title{grid-column:auto}.receipt-movement>div:last-child{justify-content:flex-start;flex-wrap:wrap}}
+
+.sales-more{position:relative;flex:none}
+.sales-more>summary{display:flex;align-items:center;gap:6px;min-height:34px;padding:7px 11px;border-radius:6px;color:#64758c;font-size:9px;white-space:nowrap;cursor:pointer;list-style:none}
+.sales-more>summary::-webkit-details-marker{display:none}
+.sales-more[open]>summary,.sales-more>summary:hover{background:#fff;color:var(--brand-navy);box-shadow:0 1px 4px #1d3d6a18;font-weight:600}
+.sales-more-menu{position:absolute;z-index:20;right:0;top:calc(100% + 5px);display:grid;gap:4px;min-width:220px;padding:8px;background:#fff;border:1px solid var(--line);border-radius:9px;box-shadow:0 12px 28px #162c4b24}
+.sales-more-menu button{justify-content:flex-start;width:100%;color:#64758c}
+.sales-more-menu button.selected{background:#eef2f7;color:var(--brand-navy);font-weight:600}
