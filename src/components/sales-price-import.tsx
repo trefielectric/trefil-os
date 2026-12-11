@@ -60,7 +60,7 @@ function effectiveDate(raw: string): { date: string; undated: boolean } {
   return month ? { date: match[2] + "-" + month + "-01", undated: false } : { date: todayBogota(), undated: true };
 }
 
-function parseWorkbook(buffer: ArrayBuffer): ImportPlan {
+function parseWorkbook(buffer: ArrayBuffer): Promise<ImportPlan> {
   const workbook = new ExcelJS.Workbook();
   const mainSheet = "Precios_PT";
   const crossCheckSheet = "Cruce_Mercury";
