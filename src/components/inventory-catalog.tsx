@@ -41,14 +41,22 @@ type Snapshot = {
 };
 type GlobalItem = CatalogItem & { inventory_type: InventoryType; warehouses: Warehouse[] };
 type GlobalSnapshot = { items: GlobalItem[]; total: number; page: number; page_size: number };
-type HistoryRow = {
-  id: string; quantity: number; occurred_on?: string; received_on?: string;
-  reference?: string | null; sale_reference?: string | null; note?: string | null;
-  customer_name?: string | null; reported_issue?: string | null; status?: string | null;
-  inventory_type: InventoryType; documented_code: string | null; item_reference: string | null;
-  variant: string | null; presentation_unit: string | null; warehouse_name: string;
+type MovementLine = { key: string; item_id: string; quantity: string };
+type BatchItem = { item_id: string; documented_code: string | null; item_reference: string | null; variant: string | null; presentation_unit: string | null; quantity: number };
+type ReturnHistoryRow = {
+  id: string; serial: string | null; inventory_type: InventoryType; document_date: string;
+  origin_kind: string; external_customer_code: string | null; invoice_number: string | null;
+  note: string | null; status: string; warehouse_name: string; items: BatchItem[];
+  external_registered: boolean; differences: Array<{ item_id: string; documented_code: string | null; internal_quantity: number | null; external_quantity: number | null; difference_kind?: string; internal_date?: string; external_date?: string }>;
 };
-type HistorySnapshot = { items: HistoryRow[]; total: number; page: number; page_size: number };
+type WarrantyHistoryRow = {
+  id: string; serial: string | null; inventory_type: InventoryType; document_date: string;
+  customer_name: string; sale_reference: string | null; reported_issue: string;
+  note: string | null; status: string; warehouse_name: string; items: BatchItem[];
+};
+type HistorySnapshot<T> = { items: T[]; total: number; page: number; page_size: number };
+type SalesInvoice = { id: string; invoice: string; customer_name: string; created: string; seq: number };
+type SalesInvoiceSnapshot = { items: SalesInvoice[]; total: number; page: number; page_size: number };
 type Permissions = { can_operate?: boolean; can_manage?: boolean };
 
 function localDate() {
@@ -61,10 +69,14 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
   const [type, setType] = useState<InventoryType>("producto_terminado");
   const [view, setView] = useState<"items" | "warehouses" | "warehouse">("items");
   const [action, setAction] = useState<"real" | "opening" | "closing" | "initial" | "adjustment" | "returns" | "warranty">("real");
-  const [selectedItemId, setSelectedItemId] = useState("");
-  const [movementWarehouseId, setMovementWarehouseId] = useState("");
+  const [movementLines, setMovementLines] = useState<MovementLine[]>([{ key: "line-1", item_id: "", quantity: "" }]);
+  const [returnOrigin, setReturnOrigin] = useState<"external" | "sales_invoice">("external");
+  const [externalCustomerCode, setExternalCustomerCode] = useState<"OG" | "SH">("OG");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [salesOrderId, setSalesOrderId] = useState("");
   const [movementError, setMovementError] = useState("");
   const [movementBusy, setMovementBusy] = useState(false);
+  const [closingReturnId, setClosingReturnId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -101,32 +113,45 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     { p_inventory_type: type, p_search: search, p_page: page },
     !guest && view === "warehouse" && (action === "returns" || action === "warranty"),
   );
-  const returnHistory = useData<HistorySnapshot>(
-    "inventory_catalog_returns_type_snapshot",
-    { p_inventory_type: type, p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
-    !guest && view === "warehouse" && action === "returns" && Boolean(selectedWarehouse?.name),
+  const salesInvoices = useData<SalesInvoiceSnapshot>(
+    "inventory_catalog_sales_invoice_snapshot",
+    { p_search: invoiceSearch, p_page: 1 },
+    !guest && view === "warehouse" && action === "returns" && returnOrigin === "sales_invoice",
   );
-  const warrantyHistory = useData<HistorySnapshot>(
-    "inventory_catalog_warranty_type_snapshot",
-    { p_inventory_type: type, p_warehouse_name: selectedWarehouse?.name ?? "", p_search: search, p_page: page },
-    !guest && view === "warehouse" && action === "warranty" && Boolean(selectedWarehouse?.name),
+  const returnHistory = useData<HistorySnapshot<ReturnHistoryRow>>(
+    "inventory_catalog_return_batches_snapshot_by_type",
+    { p_inventory_type: type, p_warehouse_id: warehouseId, p_search: search, p_page: page },
+    !guest && view === "warehouse" && action === "returns" && Boolean(warehouseId),
+  );
+  const warrantyHistory = useData<HistorySnapshot<WarrantyHistoryRow>>(
+    "inventory_catalog_warranty_batches_snapshot_by_type",
+    { p_inventory_type: type, p_warehouse_id: warehouseId, p_search: search, p_page: page },
+    !guest && view === "warehouse" && action === "warranty" && Boolean(warehouseId),
   );
 
   function chooseAction(next: typeof action) {
     setAction(next);
     setSearch("");
     setPage(1);
-    setSelectedItemId("");
-    setMovementWarehouseId("");
+    setMovementLines([{ key: `line-${Date.now()}`, item_id: "", quantity: "" }]);
+    setReturnOrigin("external");
+    setExternalCustomerCode("OG");
+    setInvoiceSearch("");
+    setSalesOrderId("");
     setMovementError("");
     setMessage("");
   }
 
-  function chooseMovementItem(id: string) {
-    setSelectedItemId(id);
-    const item = globalItems.data?.items.find((row) => row.id === id);
-    const match = item?.warehouses.find((warehouse) => warehouse.name === selectedWarehouse?.name) ?? item?.warehouses[0];
-    setMovementWarehouseId(match?.id ?? "");
+  function updateMovementLine(index: number, patch: Partial<MovementLine>) {
+    setMovementLines((current) => current.map((line, i) => i === index ? { ...line, ...patch } : line));
+  }
+
+  function addMovementLine() {
+    setMovementLines((current) => [...current, { key: `line-${Date.now()}-${current.length}`, item_id: "", quantity: "" }]);
+  }
+
+  function removeMovementLine(index: number) {
+    setMovementLines((current) => current.length > 1 ? current.filter((_, i) => i !== index) : current);
   }
 
   function resetType(next: InventoryType) {
@@ -216,20 +241,31 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     const values = new FormData(event.currentTarget);
     const client = getSupabaseClient();
     if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+    if (movementLines.some((line) => !line.item_id || !line.quantity || Number(line.quantity) <= 0)) {
+      setMovementError("Completa el artículo y la cantidad de cada renglón."); return;
+    }
+    if (returnOrigin === "sales_invoice" && !salesOrderId) {
+      setMovementError("Selecciona la factura creada en Ventas."); return;
+    }
     setMovementBusy(true); setMovementError(""); setMessage("");
-    const { error } = await client.rpc("inventory_catalog_record_return_type", {
+    const { data, error } = await client.rpc("inventory_catalog_record_return_batch_type", {
       p_inventory_type: type,
-      p_item_id: String(values.get("item_id") ?? ""),
-      p_warehouse_id: String(values.get("warehouse_id") ?? ""),
-      p_quantity: Number(values.get("quantity")),
+      p_warehouse_id: warehouseId,
+      p_origin_kind: returnOrigin,
+      p_external_customer_code: returnOrigin === "external" ? externalCustomerCode : null,
+      p_sales_order_id: returnOrigin === "sales_invoice" ? salesOrderId : null,
       p_occurred_on: String(values.get("date") ?? localDate()),
-      p_reference: String(values.get("reference") ?? "").trim(),
       p_note: String(values.get("note") ?? "").trim(),
+      p_items: movementLines.map((line) => ({ item_id: line.item_id, quantity: Number(line.quantity) })),
     });
     setMovementBusy(false);
     if (error) { setMovementError(error.message); return; }
-    setMessage("Devolución registrada. La cantidad se sumó a la bodega elegida.");
-    setSelectedItemId(""); setMovementWarehouseId("");
+    const saved = data as { serial?: string | null; invoice_number?: string | null; status?: string } | null;
+    setMessage(returnOrigin === "external"
+      ? `Devolución ${saved?.serial ?? ""} guardada pendiente del cruce con el vendedor. No ingresó cantidades al inventario.`
+      : `Devolución vinculada a la factura ${saved?.invoice_number ?? ""}. Cantidades ingresadas a la bodega.`);
+    setMovementLines([{ key: `line-${Date.now()}`, item_id: "", quantity: "" }]);
+    setSalesOrderId("");
     globalItems.reload(); returnHistory.reload(); rows.reload();
   }
 
@@ -238,23 +274,37 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
     const values = new FormData(event.currentTarget);
     const client = getSupabaseClient();
     if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+    if (movementLines.some((line) => !line.item_id || !line.quantity || Number(line.quantity) <= 0)) {
+      setMovementError("Completa el artículo y la cantidad de cada renglón."); return;
+    }
     setMovementBusy(true); setMovementError(""); setMessage("");
-    const { error } = await client.rpc("inventory_catalog_register_warranty_type", {
+    const { data, error } = await client.rpc("inventory_catalog_register_warranty_batch_type", {
       p_inventory_type: type,
-      p_item_id: String(values.get("item_id") ?? ""),
-      p_warehouse_id: String(values.get("warehouse_id") ?? ""),
-      p_quantity: Number(values.get("quantity")),
+      p_warehouse_id: warehouseId,
       p_received_on: String(values.get("date") ?? localDate()),
       p_customer_name: String(values.get("customer") ?? "").trim(),
       p_sale_reference: String(values.get("reference") ?? "").trim(),
       p_reported_issue: String(values.get("issue") ?? "").trim(),
       p_note: String(values.get("note") ?? "").trim(),
+      p_items: movementLines.map((line) => ({ item_id: line.item_id, quantity: Number(line.quantity) })),
     });
     setMovementBusy(false);
     if (error) { setMovementError(error.message); return; }
-    setMessage("Garantía registrada como pendiente de revisión. No aumenta las existencias disponibles.");
-    setSelectedItemId(""); setMovementWarehouseId("");
+    const saved = data as { serial?: string } | null;
+    setMessage(`Garantía ${saved?.serial ?? ""} registrada pendiente de revisión. No aumenta las existencias disponibles.`);
+    setMovementLines([{ key: `line-${Date.now()}`, item_id: "", quantity: "" }]);
     globalItems.reload(); warrantyHistory.reload();
+  }
+
+  async function closeReturn(documentId: string) {
+    const client = getSupabaseClient();
+    if (!client) { setMovementError("No está disponible la conexión al sistema."); return; }
+    setClosingReturnId(documentId); setMovementError(""); setMessage("");
+    const { error } = await client.rpc("inventory_catalog_close_return_batch", { p_document_id: documentId });
+    setClosingReturnId("");
+    if (error) { setMovementError(error.message); return; }
+    setMessage("Devolución cerrada; las cantidades conciliadas ingresaron a la bodega.");
+    returnHistory.reload(); rows.reload();
   }
 
   const actionTitle = {
@@ -355,89 +405,155 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                       Buscar producto por SKU, nombre o referencia
                       <input type="search" value={search} maxLength={120} placeholder="Escribe un SKU o nombre de este inventario" onChange={(event) => { setSearch(event.target.value); setPage(1); }} />
                     </label>
-                    {globalItems.error ? <Failure message={globalItems.error} retry={globalItems.reload} /> : !globalItems.data ? <p role="status">Cargando artículos de todos los inventarios…</p> : (
+                    {globalItems.error ? <Failure message={globalItems.error} retry={globalItems.reload} /> : !globalItems.data ? <p role="status">Cargando artículos de este inventario…</p> : (
                       <>
-                        {!canOperate ? <p role="status">Tu perfil puede consultar, pero no registrar movimientos.</p> : action === "returns" ? (
-                          <form className="inventory-catalog-movement-form" onSubmit={saveReturn}>
-                            <label>Artículo
-                              <select name="item_id" required value={selectedItemId} onChange={(event) => chooseMovementItem(event.target.value)}>
-                                <option value="">Selecciona un artículo</option>
-                                {globalItems.data.items.map((item) => <option key={item.id} value={item.id}>{item.documented_code || "Sin SKU"} · {item.reference || "Sin descripción"} · {TYPES.find((entry) => entry.id === item.inventory_type)?.name}</option>)}
-                              </select>
-                            </label>
-                            <p className="inventory-catalog-origin">Inventario: {TYPES.find((entry) => entry.id === globalItems.data?.items.find((item) => item.id === selectedItemId)?.inventory_type)?.name ?? "Selecciona un artículo"}</p>
-                            <label>Bodega que recibe
-                              <select name="warehouse_id" required value={movementWarehouseId} onChange={(event) => setMovementWarehouseId(event.target.value)} disabled={!selectedItemId}>
-                                <option value="">Selecciona bodega</option>
-                                {(globalItems.data.items.find((item) => item.id === selectedItemId)?.warehouses ?? []).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
-                              </select>
-                            </label>
-                            <label>Cantidad<input name="quantity" type="number" min="0.000001" step="any" required /></label>
+                        {!canOperate ? <p role="status">Tu perfil puede consultar, pero no registrar movimientos.</p> : (
+                          <form className="inventory-catalog-movement-form" onSubmit={action === "returns" ? saveReturn : saveWarranty}>
+                            {action === "returns" ? (
+                              <>
+                                <label>Origen de la devolución
+                                  <select value={returnOrigin} onChange={(event) => { setReturnOrigin(event.target.value as "external" | "sales_invoice"); setSalesOrderId(""); setMovementError(""); }}>
+                                    <option value="external">Cliente externo</option>
+                                    <option value="sales_invoice">Venta de Trefielectric</option>
+                                  </select>
+                                </label>
+                                {returnOrigin === "external" ? (
+                                  <label>Cliente externo
+                                    <select value={externalCustomerCode} onChange={(event) => setExternalCustomerCode(event.target.value as "OG" | "SH")}>
+                                      <option value="OG">Oscar García · serie DEV-OG</option>
+                                      <option value="SH">Sirley Hernández · serie DEV-SH</option>
+                                    </select>
+                                  </label>
+                                ) : (
+                                  <>
+                                    <label>Buscar factura de Ventas
+                                      <input type="search" value={invoiceSearch} maxLength={120} placeholder="Número de factura o cliente" onChange={(event) => { setInvoiceSearch(event.target.value); setSalesOrderId(""); }} />
+                                    </label>
+                                    {salesInvoices.error ? <Failure message={salesInvoices.error} retry={salesInvoices.reload} /> : (
+                                      <label>Factura registrada en Ventas
+                                        <select value={salesOrderId} onChange={(event) => setSalesOrderId(event.target.value)} required>
+                                          <option value="">Selecciona factura</option>
+                                          {(salesInvoices.data?.items ?? []).map((invoice) => <option key={invoice.id} value={invoice.id}>Factura {invoice.invoice} · {invoice.customer_name || "Cliente"} · Pedido {invoice.seq}</option>)}
+                                        </select>
+                                      </label>
+                                    )}
+                                    {salesInvoices.data?.items.length === 0 && <p role="status">No hay facturas de Ventas que coincidan con la búsqueda.</p>}
+                                  </>
+                                )}
+                              </>
+                            ) : (
+                              <p className="inventory-catalog-origin">Serie automática: GR-001, GR-002… La garantía queda pendiente y separada de las existencias.</p>
+                            )}
+
+                            <div className="inventory-catalog-lines">
+                              {movementLines.map((line, index) => {
+                                const availableItems = globalItems.data?.items.filter((item) => item.warehouses.some((warehouse) => warehouse.id === warehouseId)) ?? [];
+                                return (
+                                  <div className="inventory-catalog-line" key={line.key}>
+                                    <label>Ítem {index + 1}
+                                      <select required value={line.item_id} onChange={(event) => updateMovementLine(index, { item_id: event.target.value })}>
+                                        <option value="">Selecciona SKU de {title}</option>
+                                        {availableItems.map((item) => <option key={item.id} value={item.id}>{item.documented_code || "Sin SKU"} · {item.reference || "Sin descripción"}{item.variant ? ` · ${item.variant}` : ""}</option>)}
+                                      </select>
+                                    </label>
+                                    <label>Cantidad
+                                      <input type="number" min="0.000001" step="any" required value={line.quantity} onChange={(event) => updateMovementLine(index, { quantity: event.target.value })} />
+                                    </label>
+                                    {movementLines.length > 1 && <button type="button" onClick={() => removeMovementLine(index)}>Quitar</button>}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                            <button type="button" onClick={addMovementLine}>+ Agregar otro ítem</button>
+
                             <label>Fecha<input name="date" type="date" defaultValue={localDate()} required /></label>
-                            <label>Factura o soporte<input name="reference" maxLength={120} required placeholder="Número de factura, remisión o soporte" /></label>
-                            <label>Motivo de devolución<input name="note" maxLength={500} required placeholder="Describe el motivo" /></label>
+                            {action === "returns" ? (
+                              <>
+                                <label>Motivo de devolución<input name="note" maxLength={500} required placeholder="Describe el motivo" /></label>
+                                <p className="inventory-catalog-origin">{returnOrigin === "external"
+                                  ? "Se asignará una serie consecutiva. La cantidad no ingresará a bodega hasta conciliar serie, fecha, artículos y cantidades con el registro externo."
+                                  : "El registro quedará vinculado a la factura seleccionada en Ventas."}</p>
+                              </>
+                            ) : (
+                              <>
+                                <label>Cliente<input name="customer" maxLength={180} required /></label>
+                                <label>Factura o soporte de venta<input name="reference" maxLength={120} placeholder="Número de factura o soporte" /></label>
+                                <label>Falla reportada<input name="issue" maxLength={500} required placeholder="Describe la falla reportada" /></label>
+                                <label>Observación<input name="note" maxLength={500} placeholder="Dato adicional, si aplica" /></label>
+                              </>
+                            )}
                             {movementError && <p role="alert">{movementError}</p>}
-                            <button type="submit" disabled={movementBusy || !selectedItemId || !movementWarehouseId}>{movementBusy ? "Guardando…" : "Registrar devolución"}</button>
-                          </form>
-                        ) : (
-                          <form className="inventory-catalog-movement-form" onSubmit={saveWarranty}>
-                            <label>Artículo
-                              <select name="item_id" required value={selectedItemId} onChange={(event) => chooseMovementItem(event.target.value)}>
-                                <option value="">Selecciona un artículo</option>
-                                {globalItems.data.items.map((item) => <option key={item.id} value={item.id}>{item.documented_code || "Sin SKU"} · {item.reference || "Sin descripción"} · {TYPES.find((entry) => entry.id === item.inventory_type)?.name}</option>)}
-                              </select>
-                            </label>
-                            <p className="inventory-catalog-origin">Inventario: {TYPES.find((entry) => entry.id === globalItems.data?.items.find((item) => item.id === selectedItemId)?.inventory_type)?.name ?? "Selecciona un artículo"}</p>
-                            <label>Bodega que recibe
-                              <select name="warehouse_id" required value={movementWarehouseId} onChange={(event) => setMovementWarehouseId(event.target.value)} disabled={!selectedItemId}>
-                                <option value="">Selecciona bodega</option>
-                                {(globalItems.data.items.find((item) => item.id === selectedItemId)?.warehouses ?? []).map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
-                              </select>
-                            </label>
-                            <label>Cantidad recibida<input name="quantity" type="number" min="0.000001" step="any" required /></label>
-                            <label>Fecha de recepción<input name="date" type="date" defaultValue={localDate()} required /></label>
-                            <label>Cliente<input name="customer" maxLength={180} required /></label>
-                            <label>Factura o soporte de venta<input name="reference" maxLength={120} placeholder="Número de factura o soporte" /></label>
-                            <label>Falla reportada<input name="issue" maxLength={500} required placeholder="Describe la falla reportada" /></label>
-                            <label>Observación<input name="note" maxLength={500} placeholder="Dato adicional, si aplica" /></label>
-                            {movementError && <p role="alert">{movementError}</p>}
-                            <button type="submit" disabled={movementBusy || !selectedItemId || !movementWarehouseId}>{movementBusy ? "Guardando…" : "Registrar garantía pendiente"}</button>
+                            <button type="submit" disabled={movementBusy || !warehouseId || (action === "returns" && returnOrigin === "sales_invoice" && !salesOrderId)}>
+                              {movementBusy ? "Guardando…" : action === "returns" ? "Registrar devolución" : "Registrar garantía"}
+                            </button>
                           </form>
                         )}
                         <Pages page={page} size={globalItems.data.page_size} total={globalItems.data.total} change={setPage} />
                       </>
                     )}
-                    <h3>{action === "returns" ? "Devoluciones registradas en esta bodega" : "Garantías registradas en esta bodega"}</h3>
-                    {(action === "returns" ? returnHistory.error : warrantyHistory.error)
-                      ? <Failure message={(action === "returns" ? returnHistory.error : warrantyHistory.error) ?? "No se pudo cargar el historial."} retry={action === "returns" ? returnHistory.reload : warrantyHistory.reload} />
-                      : !(action === "returns" ? returnHistory.data : warrantyHistory.data)
-                        ? <p role="status">Cargando historial…</p>
-                        : (
-                          <>
-                            <div className="hub-table inventory-catalog-table">
-                              <table>
-                                <thead><tr><th>Fecha</th><th>SKU</th><th>Ítem</th><th>Inventario</th><th>Cantidad</th><th>{action === "returns" ? "Soporte / motivo" : "Cliente / falla"}</th><th>Estado</th></tr></thead>
-                                <tbody>{((action === "returns" ? returnHistory.data?.items : warrantyHistory.data?.items) ?? []).map((entry) => (
-                                  <tr key={entry.id}>
-                                    <td>{entry.occurred_on ?? entry.received_on}</td>
-                                    <td><strong>{entry.documented_code ?? "—"}</strong></td>
-                                    <td>{entry.item_reference ?? "—"}{entry.variant && <small>{entry.variant}</small>}</td>
-                                    <td>{TYPES.find((item) => item.id === entry.inventory_type)?.name}</td>
-                                    <td>{Number(entry.quantity).toLocaleString("es-CO")} {entry.presentation_unit ?? ""}</td>
-                                    <td>{action === "returns" ? [entry.reference, entry.note].filter(Boolean).join(" · ") : [entry.customer_name, entry.reported_issue].filter(Boolean).join(" · ")}</td>
-                                    <td>{action === "returns" ? "Registrada" : "Pendiente de revisión"}</td>
-                                  </tr>
-                                ))}</tbody>
-                              </table>
-                            </div>
-                            <Pages
-                              page={page}
-                              size={(action === "returns" ? returnHistory.data : warrantyHistory.data)?.page_size ?? 50}
-                              total={(action === "returns" ? returnHistory.data : warrantyHistory.data)?.total ?? 0}
-                              change={setPage}
-                            />
-                          </>
-                        )}
+                    {action === "returns" ? (
+                      <>
+                        <h3>Devoluciones de esta bodega</h3>
+                        {returnHistory.error ? <Failure message={returnHistory.error} retry={returnHistory.reload} />
+                          : !returnHistory.data ? <p role="status">Cargando historial…</p> : (
+                            <>
+                              <div className="hub-table inventory-catalog-table">
+                                <table>
+                                  <thead><tr><th>Fecha</th><th>Serie / factura</th><th>Artículos y cantidades</th><th>Conciliación externa</th><th>Estado</th><th></th></tr></thead>
+                                  <tbody>{returnHistory.data.items.map((entry) => (
+                                    <tr key={entry.id}>
+                                      <td>{entry.document_date}</td>
+                                      <td><strong>{entry.serial ?? (entry.invoice_number ? `Factura ${entry.invoice_number}` : "—")}</strong>
+                                        {entry.external_customer_code && <small>{entry.external_customer_code === "OG" ? "Oscar García" : "Sirley Hernández"}</small>}
+                                      </td>
+                                      <td><ul>{entry.items.map((item) => <li key={item.item_id}><strong>{item.documented_code ?? "—"}</strong> · {item.item_reference ?? "—"} — {Number(item.quantity).toLocaleString("es-CO")} {item.presentation_unit ?? ""}</li>)}</ul></td>
+                                      <td>{entry.origin_kind === "external"
+                                        ? !entry.external_registered ? "Pendiente del registro del vendedor"
+                                          : entry.differences.length ? <span>{entry.differences.map((diff) => diff.difference_kind === "date" ? `Fecha: interna ${diff.internal_date}, externa ${diff.external_date}` : `${diff.documented_code ?? diff.item_id}: interno ${diff.internal_quantity ?? 0}, externo ${diff.external_quantity ?? 0}`).join(" · ")}</span>
+                                            : "Coincide: lista para cerrar"
+                                        : entry.origin_kind === "sales_invoice" ? "Vinculada a Ventas" : "Registro anterior"}
+                                      </td>
+                                      <td>{entry.status === "closed" ? "Cerrada" : "Pendiente"}</td>
+                                      <td>{entry.origin_kind === "external" && entry.status !== "closed" && (
+                                        <button type="button" disabled={!entry.external_registered || entry.differences.length > 0 || Boolean(closingReturnId)}
+                                          onClick={() => closeReturn(entry.id)}>
+                                          {closingReturnId === entry.id ? "Cerrando…" : "Cerrar devolución"}
+                                        </button>
+                                      )}</td>
+                                    </tr>
+                                  ))}</tbody>
+                                </table>
+                              </div>
+                              <Pages page={page} size={returnHistory.data.page_size} total={returnHistory.data.total} change={setPage} />
+                            </>
+                          )}
+                      </>
+                    ) : (
+                      <>
+                        <h3>Garantías de esta bodega</h3>
+                        {warrantyHistory.error ? <Failure message={warrantyHistory.error} retry={warrantyHistory.reload} />
+                          : !warrantyHistory.data ? <p role="status">Cargando historial…</p> : (
+                            <>
+                              <div className="hub-table inventory-catalog-table">
+                                <table>
+                                  <thead><tr><th>Fecha</th><th>Serial</th><th>Artículos y cantidades</th><th>Cliente / falla</th><th>Estado</th></tr></thead>
+                                  <tbody>{warrantyHistory.data.items.map((entry) => (
+                                    <tr key={entry.id}>
+                                      <td>{entry.document_date}</td>
+                                      <td><strong>{entry.serial ?? "Registro anterior"}</strong></td>
+                                      <td><ul>{entry.items.map((item) => <li key={item.item_id}><strong>{item.documented_code ?? "—"}</strong> · {item.item_reference ?? "—"} — {Number(item.quantity).toLocaleString("es-CO")} {item.presentation_unit ?? ""}</li>)}</ul></td>
+                                      <td>{[entry.customer_name, entry.sale_reference, entry.reported_issue].filter(Boolean).join(" · ")}</td>
+                                      <td>Pendiente de revisión</td>
+                                    </tr>
+                                  ))}</tbody>
+                                </table>
+                              </div>
+                              <Pages page={page} size={warrantyHistory.data.page_size} total={warrantyHistory.data.total} change={setPage} />
+                            </>
+                          )}
+                      </>
+                    )}
+                    {movementError && <p role="alert">{movementError}</p>}
                   </section>
                 ) : (
                   <>
