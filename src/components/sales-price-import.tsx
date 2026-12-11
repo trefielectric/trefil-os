@@ -1,7 +1,7 @@
 "use client";
 
 import ExcelJS from "exceljs";
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AlertCircle, CheckCircle2, FileSpreadsheet, LoaderCircle, Upload } from "lucide-react";
 import { formatCOP, todayBogota } from "@/lib/finance";
 import { getSupabaseClient } from "@/lib/supabase/client";
@@ -139,6 +139,11 @@ export function SalesPriceImport() {
   const [done, setDone] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [productionHost, setProductionHost] = useState(false);
+
+  useEffect(() => {
+    setProductionHost(window.location.hostname === "trefil-os-administrativo914.vercel.app");
+  }, []);
 
   async function selectFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -157,6 +162,10 @@ export function SalesPriceImport() {
   }
 
   async function importPrices() {
+    if (!productionHost) {
+      setError("La carga está bloqueada en esta vista previa; se habilitará al publicar en la página oficial.");
+      return;
+    }
     if (!plan || busy) return;
     const client = getSupabaseClient();
     if (!client) {
@@ -238,12 +247,13 @@ export function SalesPriceImport() {
           <strong>{plan.products} SKU revisados · {plan.entries.length} precios para cargar</strong>
           <small>{plan.appliedProducts} referencias APLICAR · {plan.reviewProducts} por revisar · {plan.noPriceProducts} sin precio.</small>
           {plan.undatedProducts > 0 && <small>{plan.undatedProducts} referencias no traen vigencia en la fuente; se usaría la fecha de carga ({todayBogota()}).</small>}
+          {!productionHost && <small>Vista previa: la carga está bloqueada para proteger los precios oficiales.</small>}
           {busy && <small>Procesando {done} de {plan.entries.length} precios…</small>}
           {!busy && done > 0 && done < plan.entries.length && <small>Carga parcial: {done} de {plan.entries.length}. Reintenta el mismo archivo para completar.</small>}
           <div className="sales-actions sales-actions-inner">
-            <button type="button" className="button button-primary" disabled={busy} onClick={importPrices}>
+            <button type="button" className="button button-primary" disabled={busy || !productionHost} onClick={importPrices}>
               {busy ? <LoaderCircle size={15} className="spin" /> : <Upload size={15} />}
-              {busy ? "Cargando…" : done === plan.entries.length ? "Reintentar carga" : "Importar precios APLICAR"}
+              {busy ? "Cargando…" : !productionHost ? "Disponible al publicar" : done === plan.entries.length ? "Verificar / reintentar" : "Importar precios APLICAR"}
             </button>
           </div>
         </div>
