@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { DailyCash } from "./daily-cash";
 import { CommercialHome, CommercialWorkspace } from "./commercial-workspace";
 import { InventoryCatalog } from "./inventory-catalog";
 import { loadCompanyCash } from "./cash-history";
@@ -60,11 +61,43 @@ export function CompanyWorkspace({
       overview: "Actividad de la empresa",
       sales: "Ventas",
       inventory: "Inventarios",
-      accounts: "Caja y cuentas",
+      accounts: "Manejo de caja",
       transactions: "Movimientos de Caja",
       reports: "Informes de Caja",
     } as Partial<Record<View, string>>
   )[view];
+  const historyPanel = cash ? (
+    <>
+      <div className="cw cw-cash">
+        <h2>Caja por fecha de corte</h2>
+        <p>
+          Libros de enero a noviembre de 2026. Cada mes muestra sus propios
+          movimientos y saldos. Noviembre tiene pendiente Ventas / Nequi. El
+          cierre no representa la disponibilidad de hoy.
+        </p>
+        {allowed("sales") && (
+          <div className="cw-actions">
+            <a href="#ventas/cartera">
+              Revisar cartera y aplicar ingresos contabilizados
+            </a>
+          </div>
+        )}
+      </div>
+      <HistoricalCashWorkspace
+        internal
+        view={view as HistoricalCashView}
+        month={view === "transactions" && all ? 0 : month}
+        onMonthChange={(m) => {
+          A(!m);
+          if (m) M(m);
+        }}
+        onNavigate={go}
+        snapshot={data}
+        error={err}
+        retry={() => R((n) => n + 1)}
+      />
+    </>
+  ) : null;
   return (
     <>
       <section className="page-heading">
@@ -72,11 +105,13 @@ export function CompanyWorkspace({
           <div className="eyebrow">TREFIELECTRIC · EMPRESA</div>
           <h1>{title}</h1>
         </div>
-        {view !== "inventory" && view !== "sales" && <button className="button button-secondary" onClick={local}>
-          {view === "reports"
+        {view !== "inventory" && view !== "sales" && view !== "accounts" && (
+          <button className="button button-secondary" onClick={local}>
+            {view === "reports"
               ? "Otros informes del navegador"
               : "Abrir herramientas del navegador"}
-        </button>}
+          </button>
+        )}
       </section>
       {view === "overview" && (
         <>
@@ -95,38 +130,34 @@ export function CompanyWorkspace({
       )}
       {view === "sales" && <CommercialWorkspace local={local} />}
       {view === "inventory" && <InventoryCatalog embedded />}
-      {cash && (
+      {cash && view === "accounts" && (
         <>
-          <div className="cw cw-cash">
-            <h2>Caja por fecha de corte</h2>
+          <DailyCash />
+          <details>
+            <summary style={{ cursor: "pointer", fontWeight: 650 }}>
+              Herramientas locales
+            </summary>
             <p>
-              Libros de enero a noviembre de 2026. Cada mes muestra sus propios
-              movimientos y saldos. Noviembre tiene pendiente Ventas / Nequi. El
-              cierre no representa la disponibilidad de hoy.
+              Los registros guardados en este navegador se consultan por
+              separado.
             </p>
-            {allowed("sales") && (
-              <div className="cw-actions">
-                <a href="#ventas/cartera">
-                  Revisar cartera y aplicar ingresos contabilizados
-                </a>
-              </div>
-            )}
-          </div>
-          <HistoricalCashWorkspace
-            internal
-            view={view as HistoricalCashView}
-            month={view === "transactions" && all ? 0 : month}
-            onMonthChange={(m) => {
-              A(!m);
-              if (m) M(m);
-            }}
-            onNavigate={go}
-            snapshot={data}
-            error={err}
-            retry={() => R((n) => n + 1)}
-          />
+            <button className="button button-secondary" onClick={local}>
+              Abrir herramientas del navegador
+            </button>
+          </details>
         </>
       )}
+      {cash &&
+        (view === "accounts" ? (
+          <details>
+            <summary style={{ cursor: "pointer", fontWeight: 650 }}>
+              Histórico de Caja · enero a noviembre de 2026
+            </summary>
+            {historyPanel}
+          </details>
+        ) : (
+          historyPanel
+        ))}
       {!cash && view !== "sales" && view !== "inventory" && (
         <p>
           Los libros de Caja requieren acceso a Caja y al archivo de la empresa.

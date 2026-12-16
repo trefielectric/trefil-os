@@ -196,7 +196,7 @@ function PaymentModal({ state, actor, debt, mutate, onClose }: ViewProps & { deb
     } catch (reason) { setError(errorMessage(reason)); }
   }
   return <Modal title="Registrar pago realizado" subtitle={`${debt.creditor} · Capital pendiente ${formatCOP(getDebtBalance(state, debt.id))}`} onClose={onClose}><form onSubmit={submit}>
-    {!accounts.length&&<div className="inline-note note-warning"><Landmark size={18}/><p>Crea primero una cuenta de esta sede en Caja y cuentas. No se puede registrar un pago sin una cuenta de origen.</p></div>}
+    {!accounts.length&&<div className="inline-note note-warning"><Landmark size={18}/><p>Crea primero una cuenta de esta sede en Manejo de caja. No se puede registrar un pago sin una cuenta de origen.</p></div>}
     <div className="inline-note note-warning"><CalendarDays size={18} /><span>Los valores sugeridos provienen del plan. Confirma los valores efectivamente pagados y su soporte antes de registrar.</span></div><div className="form-grid">
       <Field label="Fecha del pago"><input required type="date" max={DEMO_DATE} value={date} onChange={event => setDate(event.target.value)} /></Field><Field label="Cuenta de origen"><select required value={accountId} onChange={event => setAccountId(event.target.value)}>{accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></Field>
       <Field label="Abono a capital · COP"><input required inputMode="decimal" pattern={decimalPattern} value={principal} onChange={event => setPrincipal(event.target.value)} /></Field><Field label="Intereses pagados · COP"><input required inputMode="decimal" pattern={decimalPattern} value={interest} onChange={event => setInterest(event.target.value)} /></Field>

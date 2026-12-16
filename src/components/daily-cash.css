@@ -1,0 +1,52 @@
+.daily-cash .dc-detail {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.daily-cash .dc-detail summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: inherit;
+}
+.daily-cash .dc-detail summary::before {
+  content: "›";
+  font-size: 20px;
+}
+.daily-cash .dc-detail[open] summary::before {
+  transform: rotate(90deg);
+}
+.daily-cash .dc-detail summary span {
+  flex: 1;
+}
+.daily-cash .dc-detail summary strong {
+  white-space: nowrap;
+}
+.daily-cash .dc-count {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+.daily-cash .cw-card {
+  overflow-wrap: anywhere;
+}
+.daily-cash .cw-metrics b {
+  font-size: clamp(17px, 1.7vw, 25px);
+}
+.daily-cash .cw-actions > label {
+  max-width: 100%;
+}
+.daily-cash .cw-actions button {
+  gap: 6px;
+}
+.daily-cash fieldset {
+  min-inline-size: 0;
+}
+@media (max-width: 500px) {
+  .daily-cash .cw-metrics .cw-card {
+    padding: 12px;
+  }
+  .daily-cash .cw-metrics b {
+    font-size: 16px;
+  }
+}
