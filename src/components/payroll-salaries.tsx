@@ -57,7 +57,7 @@ export function SalaryPanels({ data, save, periodLines }: Props) {
       </Table> : <EmptyLine>Aún no hay salarios aprobados vigentes.</EmptyLine>}
     </Panel>
     <Simulator data={data} startProposal={(employeeId, suggested, date) => setSalary({ employeeId, suggested, date })}/>
-    <Panel title="Historial salarial y propuestas" detail="Cada modificación conserva su vigencia y requiere decisión de otro usuario autorizado.">
+    <Panel title="Historial salarial y propuestas" detail="Cada modificación conserva su vigencia y queda registrada con la decisión de quien la valida.">
       {data.salaries.length ? <Table columns={["Colaborador", "Vigencia", "Salario mensual", "Jornada", "Periodicidad", "Estado", ""]}>
         {data.salaries.map(row => <tr key={row.id}>
           <td>{names.get(row.employee_id) ?? "Colaborador"}</td><td>{formatDate(row.effective_on)}</td>

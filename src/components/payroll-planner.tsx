@@ -190,6 +190,14 @@ export function PlannerPanel({
             </>
           }
         >
+          {intake.length > 0 && (
+            <Table columns={["Colaborador · Excel", "Cargo", "Salario mensual de referencia", "Estado"]}>
+              {intake.map(row => <tr key={row.id}>
+                <td>{row.full_name}</td><td>{row.job_title}</td>
+                <td>{cop(row.monthly)}</td><td><button className={btn} onClick={()=>go("collaborators")}>Fichas por completar</button></td>
+              </tr>)}
+            </Table>
+          )}
           {!staff.length ? (
             <p>
               Completa las fichas y configura horarios, salarios y reglas antes

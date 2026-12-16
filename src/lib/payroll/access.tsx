@@ -56,7 +56,8 @@ export function PayrollAccessProvider({ children }: { children: ReactNode }) {
         {
           const { data, error } = await client.rpc("trefil_payroll_session");
           if (current !== request) return;
-          if (!error && data?.organization && Array.isArray(data.permissions)) {
+          if (error) { setAccess({status:"unavailable"}); return; }
+          if (data?.organization && Array.isArray(data.permissions)) {
             setAccess({
               status: "ready",
               client,

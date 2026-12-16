@@ -129,6 +129,10 @@ export function PayrollWorkspace() {
           client={access.client}
           organizationId={access.organizationId}
         />
+      ) : access.status === "unavailable" ? (
+        <Panel title="Nómina" detail="No se pudo cargar la sesión de Nómina.">
+          <button className="button button-secondary" onClick={()=>window.location.reload()}>Reintentar</button>
+        </Panel>
       ) : access.status === "checking" ? (
         <p>Cargando Nómina…</p>
       ) : (
