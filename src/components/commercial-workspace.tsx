@@ -442,12 +442,11 @@ type Dialog =
   | { kind: "map"; product: Product }
   | { kind: "action"; action: string; o: Order };
 type Send = (op: string, arg: Record<string, unknown>) => void;
+const panels = [["clientes","Clientes"],["pedidos","Pedidos y cotizaciones"],["facturas","Facturas"]];
 const tabs = [
-  ["inicio", "Actividad"],
-  ["clientes", "Clientes"],
-  ["productos", "Productos"],
-  ["pedidos", "Pedidos y cotizaciones"],
-  ["facturas", "Facturas"],
+  ["inicio", "Resumen"],
+  ["clientes", "Panel de ventas"],
+  ["productos", "Lista de precios"],
   ["cartera", "Cartera"],
 ];
 function route() {
@@ -457,7 +456,9 @@ function route() {
     id: id ? decodeURIComponent(id) : "",
   };
 }
-export function CommercialWorkspace() {
+import dynamic from "next/dynamic";
+const PriceImport = dynamic(() => import("./sales-price-import").then(m=>m.SalesPriceImport));
+export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
   const { d, err, rev, reload } = useDesk();
   const [page, P] = useState({ tab: "inicio", id: "" }),
     [q, Q] = useState(""),
@@ -605,14 +606,23 @@ export function CommercialWorkspace() {
         {tabs.map(([k, t]) => (
           <button
             key={k}
-            aria-current={page.tab === k ? "page" : undefined}
+            aria-current={(page.tab === k || (k==="clientes" && panels.some(([key])=>key===page.tab))) ? "page" : undefined}
             onClick={() => go(k)}
           >
             {t}
           </button>
         ))}
-        <button onClick={reload}>Actualizar</button>
       </nav>
+      {panels.some(([key])=>key===page.tab) && <>
+        <nav className="cw-actions" aria-label="Panel de ventas">
+          {panels.map(([key,label])=><button key={key} aria-current={page.tab===key?"page":undefined} onClick={()=>go(key)}>{label}</button>)}
+        </nav>
+        <div className="cw-actions">
+          {create()}
+          {r.inventory && <a href="/inventario-central/">Inventario central</a>}
+          {local && <button onClick={local}>Otras funciones y ventas locales</button>}
+        </div>
+      </>}
       {message && (
         <p role="status" className="cw-success">
           {message}
@@ -620,10 +630,7 @@ export function CommercialWorkspace() {
       )}
       {page.tab === "inicio" && (
         <>
-          <div className="cw-actions">
-            {create()}
-            <a href="/inventario-central/">Inventario central</a>
-          </div>
+          <div className="cw-actions"><button onClick={reload}>Actualizar resumen</button></div>
           <Stats d={d} open={go} />
           <Card
             title="Trabajo por continuar"
@@ -737,9 +744,11 @@ export function CommercialWorkspace() {
       )}
       {page.tab === "productos" && (
         <Card
-          title="Productos y presentaciones"
+          title="Lista de precios"
           sub="Elige la presentación exacta. Una misma referencia puede estar descrita en dos fuentes. Los conteos corresponden a la fecha indicada."
         >
+          <div className="cw-actions"><button onClick={reload}>Actualizar lista</button></div>
+          {r.approve && <PriceImport refresh={reload}/>}
           <Search q={q} set={Q} hint="Nombre o código, por ejemplo ENC002" />
           <List
             items={d.products.filter((x) =>
@@ -752,6 +761,7 @@ export function CommercialWorkspace() {
                 sub={
                   <>
                     {x.code} · {x.unit} · {x.origin}
+                    {(!x.factor || x.factor===1) && d.prices.filter(t=>t.codigo.toUpperCase()===(x.physical||x.code).toUpperCase()).map(t=><div key={t.lista}>{t.lista} · <strong>{money(+t.precio)}</strong> · {t.vigente}</div>)}
                     <StockInfo p={x} />
                   </>
                 }
@@ -779,7 +789,6 @@ export function CommercialWorkspace() {
           title="Pedidos y cotizaciones"
           sub="La referencia V identifica el expediente interno y conserva la cotización al pasar a pedido."
         >
-          <div className="cw-actions">{create()}</div>
           <Search q={q} set={Q} hint="Cliente, referencia, estado o factura" />
           <List
             items={d.orders.filter((x) =>

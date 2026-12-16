@@ -2,6 +2,7 @@
 
 import { useContext, useState, type FormEvent } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
+import { PhysicalCount } from "./physical-count";
 import { PublicWorkspace } from "@/lib/jornada-permissions";
 import { Failure, Frame, Pages, useData } from "./chat-intake";
 
@@ -105,7 +106,8 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
       : { p_inventory_type: type, p_warehouse_id: null, p_search: search, p_page: page },
     !guest,
   );
-  const warehouses = warehouseList.data?.warehouses ?? [];
+  const warehouses = (warehouseList.data?.warehouses ?? []).map(w=>type==="producto_terminado" && w.name==="Bodega principal"?{...w,name:"Bodega Producción"}:w);
+  const origin = type==="producto_terminado"?"Bodega Producción":"Bodega principal";
   const selectedWarehouse = warehouses.find((item) => item.id === warehouseId);
   const creator = Boolean(permissions.data?.can_manage);
   const canOperate = Boolean(permissions.data?.can_operate);
@@ -407,11 +409,12 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                   <button type="button" aria-pressed={action === "returns"} onClick={() => chooseAction("returns")}>Devoluciones</button>
                   <button type="button" aria-pressed={action === "warranty"} onClick={() => chooseAction("warranty")}>Garantías</button>
                 </nav>
+                {creator && action==="real" && selectedWarehouse && <PhysicalCount key={warehouseId} wh={selectedWarehouse} type={type} title={title} refresh={()=>rows.reload()}/>}
                 {action !== "real" && !canOperate && !creator && <p role="status">Tu perfil no tiene acceso a esta función.</p>}
                 {action === "lots" || action === "transfers" ? (
                   <section className="inventory-catalog-movement">
-                    {action === "lots" && selectedWarehouse?.name !== "Bodega principal" && <p className="inventory-catalog-origin">Los lotes se reciben en Bodega principal y se trasladan a esta bodega cuando pasan a despachos.</p>}
-                    {action === "lots" && canOperate && selectedWarehouse?.name === "Bodega principal" && (
+                    {action === "lots" && selectedWarehouse?.name !== origin && <p className="inventory-catalog-origin">Los lotes se reciben en {origin}. Cada traslado conserva el mismo lote en Despachos.</p>}
+                    {action === "lots" && canOperate && selectedWarehouse?.name === origin && (
                       <form className="inventory-catalog-movement-form" onSubmit={async (event) => {
                         event.preventDefault();
                         const formElement = event.currentTarget;
@@ -470,7 +473,7 @@ export function InventoryCatalog({ embedded = false }: { embedded?: boolean }) {
                         setMessage(`Traslado parcial o total del lote ${transferLot.serial} registrado.`);
                         setTransferLot(null); lotHistory.reload(); rows.reload();
                       }}>
-                        <strong>Trasladar {transferLot.serial} · disponible {Number(transferLot.current_quantity).toLocaleString("es-CO")}</strong>
+                        <strong>Trasladar {transferLot.serial} sin crear otro lote · disponible {Number(transferLot.current_quantity).toLocaleString("es-CO")}</strong>
                         <label>Destino
                           <select name="to_warehouse_id" required>{warehouses.filter((w) => w.id !== warehouseId).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
                         </label>

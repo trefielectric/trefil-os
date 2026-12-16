@@ -72,10 +72,8 @@ export function CompanyWorkspace({
           <div className="eyebrow">TREFIELECTRIC · EMPRESA</div>
           <h1>{title}</h1>
         </div>
-        {view !== "inventory" && <button className="button button-secondary" onClick={local}>
-          {view === "sales"
-            ? "Otras funciones y ventas locales"
-            : view === "reports"
+        {view !== "inventory" && view !== "sales" && <button className="button button-secondary" onClick={local}>
+          {view === "reports"
               ? "Otros informes del navegador"
               : "Abrir herramientas del navegador"}
         </button>}
@@ -95,7 +93,7 @@ export function CompanyWorkspace({
           {allowed("sales") && <CommercialHome />}
         </>
       )}
-      {view === "sales" && <CommercialWorkspace />}
+      {view === "sales" && <CommercialWorkspace local={local} />}
       {view === "inventory" && <InventoryCatalog embedded />}
       {cash && (
         <>
