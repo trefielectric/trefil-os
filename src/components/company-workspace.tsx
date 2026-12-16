@@ -154,6 +154,7 @@ export function CompanyWorkspace({
               Histórico de Caja · enero a noviembre de 2026
             </summary>
             {historyPanel}
+            <details><summary>Consultar movimientos históricos</summary><HistoricalCashWorkspace internal view="transactions" month={all?0:month} onMonthChange={m=>{A(!m);if(m)M(m)}} onNavigate={go} snapshot={data} error={err} retry={()=>R(n=>n+1)}/></details>
           </details>
         ) : (
           historyPanel

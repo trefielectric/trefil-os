@@ -570,6 +570,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
       }
     >
       <button onClick={() => go("clientes", x.customer)}>Ficha</button>
+      {r.cash && x.remaining>0 && <a href={"#caja/factura/"+encodeURIComponent(x.id)}>Registrar recaudo en caja</a>}
       {r.cash && x.remaining > 0 && (
         <button onClick={() => show({ kind: "apply", bill: x })}>
           Aplicar ingreso
@@ -620,6 +621,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
         <div className="cw-actions">
           {create()}
           {r.inventory && <a href="/inventario-central/">Inventario central</a>}
+          {r.alegra&&<a href="#alegra">Histórico de Alegra</a>}
           {local && <button onClick={local}>Otras funciones y ventas locales</button>}
         </div>
       </>}
@@ -855,6 +857,8 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
       )}
       {page.tab === "facturas" && (
         <>
+          {r.alegra&&<div className="cw-actions"><a href="#alegra">Histórico de Alegra</a></div>}
+          <Card title="Facturas con saldo validado"><List items={d.bills.filter(x=>x.remaining>0)} render={billRow}/></Card>
           <Card title="Facturas de pedidos compartidos">
             <List items={d.orders.filter((x) => x.invoice)} render={orderRow} />
           </Card>

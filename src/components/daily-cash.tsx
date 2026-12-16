@@ -18,6 +18,8 @@ const tabs = [
   "Ingresos",
   "Gastos",
   "Cierres",
+  "Movimientos",
+  "Correcciones",
 ];
 const kinds: Record<string, string> = {
   cash: "Efectivo",
@@ -44,13 +46,40 @@ type Account = {
   opened: string | null;
   base: number;
 };
+type Bill = {
+  id: string;
+  customer: string;
+  name: string;
+  number: string;
+  remaining: number;
+  as_of: string;
+};
+type Change = {
+  id: string;
+  target: string;
+  name: string;
+  reviewerName?: string;
+  reason: string;
+  created: string;
+  reviewed?: string;
+  original: Entry;
+  proposal: Entry & { void?: boolean };
+  status: string;
+  closures?: Entry[];
+};
 type Concept = {
+  link: string;
   id: string;
   direction: number;
   label: string;
   category: string;
 };
 type Entry = {
+  actor: string;
+  version: number;
+  actual?: number;
+  cancelled: boolean;
+  support?: string;
   id: string;
   account: string;
   peer: string | null;
@@ -64,6 +93,15 @@ type Entry = {
   counts?: number[];
 };
 type Book = {
+  receipts: { entry: string; number: string; amount: number }[];
+  creator: boolean;
+  person: string;
+  pending: boolean;
+  today: string;
+  turns: { account: string; day: string }[];
+  changes: Change[];
+  bills: Bill[];
+  debts: import("./personal-inbox").Debt[];
   entries: Entry[];
   accounts: Account[];
   concepts: Concept[];
@@ -77,13 +115,14 @@ const lines = (rows: Entry[], id: string) =>
   rows
     .filter(
       (r) =>
+        !r.cancelled &&
         ["move", "transfer"].includes(r.op) &&
         (r.account === id || r.peer === id),
     )
     .map((r) => (r.account === id ? r : { ...r, amount: -r.amount }));
-const enabled = (a: Account) => a.active && (!a.expiry || a.expiry >= today());
+
 async function rpc(
-  day: string,
+  day: string | null,
   action = "read",
   body: Record<string, unknown> = {},
 ): Promise<Book> {
@@ -114,6 +153,44 @@ export function DailyCash() {
     [rev, R] = useState(0),
     [counts, Q] = useState<string[]>([]),
     [real, V] = useState("");
+  const [server, serverDate] = useState(today),
+    [editing, edit] = useState<Entry>(),
+    [filter, F] = useState(""),
+    [shortcut, L] = useState(""),
+    [customer, U] = useState(""),
+    [voided, X] = useState(false);
+  const first = useRef(true);
+  useEffect(() => {
+    function route() {
+      const [, action, value, when] = location.hash.split("/");
+      if (!location.hash.startsWith("#caja")) return;
+      reset();
+      L("");
+      if (action === "movimientos") T(5);
+      else if (action === "revision") T(6);
+      else if (action === "dia") {
+        T(1);
+        A(value);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(when)) date(when);
+      } else if (action === "factura" || action === "deuda") {
+        T(1);
+        try{L(action + "/" + decodeURIComponent(value))}catch{E("Referencia no válida.")}
+      } else T(0);
+    }
+    route();
+    window.addEventListener("hashchange", route);
+    return () => window.removeEventListener("hashchange", route);
+  }, []);
+  useEffect(() => {
+    const tick = (e:Event) => {
+      const current=(e as CustomEvent<string>).detail;
+      if (current && current!==server) {
+        serverDate(current);date(current);reset();R(v=>v+1)
+      }
+    }
+    window.addEventListener('bogota-day',tick)
+    return ()=>window.removeEventListener('bogota-day',tick)
+  }, [server]);
   const lock = useRef(false),
     request = useRef({ key: "", id: "" });
   const month = day.slice(0, 7);
@@ -121,9 +198,19 @@ export function DailyCash() {
     let live = true;
     set(undefined);
     E("");
-    rpc(month + "-01")
+    rpc(
+      first.current && !location.hash.startsWith("#caja/dia/")
+        ? null
+        : month + "-01",
+    )
       .then((b) => {
-        if (live) set(b);
+        if (live) {
+          set(b);
+          serverDate(b.today);
+          if (first.current && !location.hash.startsWith("#caja/dia/"))
+            date(b.today);
+          first.current = false;
+        }
       })
       .catch((e) => {
         if (live) E(e.message);
@@ -139,6 +226,9 @@ export function DailyCash() {
     }
   };
   function reset() {
+    edit(undefined);
+    X(false);
+    U("");
     M("");
     N("");
     E("");
@@ -151,6 +241,7 @@ export function DailyCash() {
     if (busy) return;
     reset();
     T(n);
+    if (n !== 1) L("");
     if (account) A(account);
   }
   if (!book)
@@ -165,16 +256,19 @@ export function DailyCash() {
         )}
       </div>
     );
+  const enabled = (a: Account) => a.active && (!a.expiry || a.expiry >= server);
   const { accounts, entries, concepts, register, close } = book;
   const acc = accounts.find((a) => a.id === id) ?? accounts[0],
     accName = (v: string | null) => accounts.find((a) => a.id === v)?.name;
   const daily = tab === 1 || tab === 4;
   const all = lines(entries, acc.id),
     rows = all.filter((r) => r.day === day),
-    moves = entries.filter((r) => r.op === "move"),
+    moves = entries.filter((r) => r.op === "move" && !r.cancelled),
     opened = acc.opened && acc.opened <= day,
     locked = !!acc.locked && acc.locked >= day;
-  const valid = enabled(acc) && opened && !locked,
+  const canDate = book.creator || day === server;
+  const turned = book.turns.some((x) => x.day === day && x.account === acc.id);
+  const valid = enabled(acc) && opened && !locked && canDate && turned,
     closing = entries.find(
       (r) => r.op === "close" && r.account === acc.id && r.day === day,
     );
@@ -188,11 +282,32 @@ export function DailyCash() {
   const metrics = daily ? rows : moves,
     inc = sum(metrics.filter((r) => r.amount > 0)),
     spent = -sum(metrics.filter((r) => r.amount < 0)) || 0;
-  const direction = tab === 2 ? 1 : tab === 3 ? -1 : dir;
+  const direction =
+    mode === "move" ? dir : tab === 2 ? 1 : tab === 3 ? -1 : dir;
   const catalog = concepts.filter((c) => c.direction === direction),
     groups = [...new Set(catalog.map((c) => c.category))],
     group = category || groups[0],
     options = catalog.filter((c) => c.category === group);
+  const link = concepts.find((c) => c.id === concept)?.link;
+  const [moduleName, key] = shortcut.split("/");
+  const linkedBill = book.bills.find((x) => x.id === key);
+  const linkedDebt = book.debts.find((x) => x.id === key);
+  const payConcept = concepts.find(
+    (c) => c.link === (moduleName === "factura" ? "bill" : "debt"),
+  );
+  function linkPicker(sign: number) {
+    return (
+      <label>
+        Vinculación
+        <select name="link">
+          <option value="none">Sin vínculo</option>
+          <option value={sign > 0 ? "bill" : "debt"}>
+            {sign > 0 ? "Facturas de cartera" : "Deudas"}
+          </option>
+        </select>
+      </label>
+    );
+  }
   const cash = acc.kind === "cash",
     actual = cash
       ? coins.reduce((s, c, i) => s + c * Number(counts[i] || 0), 0)
@@ -216,7 +331,10 @@ export function DailyCash() {
     D(s);
     C(cat);
   }
-  async function save(op: Mode, body: Record<string, unknown>) {
+  async function save(
+    op: Mode | "turn" | "approve" | "reject" | "change" | "configure",
+    body: Record<string, unknown>,
+  ) {
     if (lock.current) return;
     lock.current = true;
     B(true);
@@ -232,6 +350,15 @@ export function DailyCash() {
       if (next.receipt !== token)
         throw Error("No se confirmó el registro. Actualiza para comprobarlo.");
       set(next);
+      window.dispatchEvent(new Event("cash-update"));
+      if (op === "move") {
+        L("");
+        if (
+          location.hash.startsWith("#caja/factura/") ||
+          location.hash.startsWith("#caja/deuda/")
+        )
+          history.replaceState(null, "", "#caja/dia/" + acc.id + "/" + day);
+      }
       request.current.key = "";
       if (op === "concept" && mode === "move") {
         P(token);
@@ -246,6 +373,13 @@ export function DailyCash() {
       N(
         (
           {
+            turn: "Turno abierto.",
+            change: next.pending
+              ? "Solicitud enviada al CREADOR."
+              : "Corrección registrada.",
+            approve: "Corrección aprobada.",
+            reject: "Solicitud rechazada.",
+            configure: "Vinculación actualizada.",
             box: "Caja creada. Abre la caja para confirmar su saldo inicial.",
             concept: "Concepto creado.",
             open: "Apertura confirmada.",
@@ -279,9 +413,31 @@ export function DailyCash() {
       void save("concept", { ...f, direction, category: group });
       return;
     }
-    void save(mode, { ...f, account: acc.id });
+    const body: Record<string, unknown> = { ...f, account: acc.id };
+    if (editing) {
+      void save("change", {
+        ...body,
+        target: editing.id,
+        version: editing.version,
+        void: voided,
+      });
+      return;
+    }
+    if (link === "bill" && mode === "move")
+      body.allocations = book?.bills
+        .filter((b) => Number(f["bill_" + b.id]) > 0)
+        .map((b) => ({ bill: b.id, amount: Number(f["bill_" + b.id]) }));
+    void save(mode, body);
   }
   function detail(e: Entry) {
+    const account = accounts.find((a) => a.id === e.account);
+    const direct =
+      (!account?.locked || account.locked < e.day) &&
+      (e.day === server || book!.creator) &&
+      book!.turns.some((x) => x.account === e.account && x.day === e.day);
+    const change = book!.changes.some(
+      (c) => c.target === e.id && c.status === "pending",
+    );
     return (
       <details key={e.id} className="dc-detail">
         <summary>
@@ -298,8 +454,36 @@ export function DailyCash() {
           <strong>{money(Math.abs(e.amount))}</strong>
         </summary>
         <small>
-          {e.author} · {e.day} · {e.note} · Ref. {e.id}
+          {book!.receipts
+            .filter((r) => r.entry === e.id)
+            .map((r) => (
+              <small key={r.number}>
+                Factura {r.number} · {money(r.amount)}
+              </small>
+            ))}
+          {e.author} · {e.day} · {e.note} · {e.support} · Ref. {e.id} · Versión{" "}
+          {e.version}
         </small>
+        {e.op === "move" &&
+          register &&
+          (e.actor === book!.person || book!.creator) && (
+            <button
+              disabled={busy || change}
+              onClick={() => {
+                const c = concepts.find((c) => c.id === e.concept)!;
+                start("move", c.direction, c.category);
+                P(c.id);
+                edit(e);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            >
+              {change
+                ? "Corrección pendiente"
+                : direct
+                  ? "Editar o anular"
+                  : "Solicitar corrección"}
+            </button>
+          )}
       </details>
     );
   }
@@ -328,8 +512,8 @@ export function DailyCash() {
       direction === 1 ? "Nuevo concepto de ingreso" : "Nuevo concepto de gasto",
   };
   const form = mode && mode !== "close" && (
-    <section className="cw-card" key={mode + dir}>
-      <h2>{titles[mode]}</h2>
+    <section className="cw-card" key={mode + (editing?.id ?? dir)}>
+      <h2>{editing ? "Corrección de movimiento" : titles[mode]}</h2>
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
           {mode === "box" ? (
@@ -357,6 +541,7 @@ export function DailyCash() {
           ) : mode === "concept" ? (
             <div className="cw-grid">
               {picker}
+              {linkPicker(direction)}
               <label>
                 Nombre del concepto
                 <input name="label" required maxLength={80} />
@@ -365,65 +550,251 @@ export function DailyCash() {
           ) : (
             <>
               <p>
-                {acc.name} · {day}{" "}
+                {editing ? accName(editing.account) : acc.name} ·{" "}
+                {editing?.day ?? day}{" "}
                 {mode === "open"
                   ? "· Verifica el saldo anterior antes de confirmar. La apertura se registra una sola vez."
                   : ""}
               </p>
               {mode === "move" && (
                 <>
-                  <div className="cw-grid">
-                    {picker}
-                    <label>
-                      Concepto
-                      <select
-                        name="concept"
-                        required
-                        value={concept}
-                        onChange={(e) => P(e.target.value)}
-                      >
-                        <option value="">Seleccionar concepto</option>
-                        {options.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  <details>
-                    <summary>＋ Nuevo concepto en {group}</summary>
-                    <div className="cw-actions">
-                      <input
-                        aria-label="Nuevo concepto"
-                        name="newLabel"
-                        maxLength={80}
-                        placeholder="Nombre del concepto"
-                      />
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          const input =
-                            e.currentTarget.form!.elements.namedItem(
-                              "newLabel",
-                            ) as HTMLInputElement;
-                          if (input.value.trim())
-                            void save("concept", {
-                              label: input.value,
-                              category: group,
-                              direction,
-                            }).then(() => {
-                              input.value = "";
-                            });
-                        }}
-                      >
-                        Crear concepto
-                      </button>
+                  {editing && (
+                    <>
+                      <p>
+                        Original · {desc(editing)} ·{" "}
+                        {money(Math.abs(editing.amount))} · {editing.party}
+                      </p>
+                      <label>
+                        Motivo de corrección
+                        <input
+                          required
+                          minLength={3}
+                          maxLength={500}
+                          name="reason"
+                        />
+                      </label>
+                      <label className="cw-check">
+                        <input
+                          type="checkbox"
+                          checked={voided}
+                          onChange={(e) => X(e.target.checked)}
+                        />
+                        Anular y revertir el movimiento y su aplicación
+                      </label>
+                      {editing.support ? (
+                        <small>
+                          Para cambiar el importe o el titular de un pago
+                          vinculado, anúlalo y regístralo de nuevo.
+                        </small>
+                      ) : (
+                        <label>
+                          Tipo
+                          <select
+                            disabled={voided}
+                            value={dir}
+                            onChange={(e) => {
+                              D(Number(e.target.value));
+                              P("");
+                              C("");
+                            }}
+                          >
+                            <option value={1}>Entrada</option>
+                            <option value={-1}>Salida</option>
+                          </select>
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <fieldset disabled={busy || voided || !!editing?.support}>
+                    <div className="cw-grid">
+                      {picker}
+                      <label>
+                        Concepto
+                        <select
+                          name="concept"
+                          required
+                          value={concept}
+                          onChange={(e) => {
+                            P(e.target.value);
+                            U("");
+                          }}
+                        >
+                          <option value="">Seleccionar concepto</option>
+                          {options.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
-                  </details>
+                    <details>
+                      <summary>＋ Nuevo concepto en {group}</summary>
+                      <div className="cw-actions">
+                        <input
+                          aria-label="Nuevo concepto"
+                          name="newLabel"
+                          maxLength={80}
+                          placeholder="Nombre del concepto"
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            const input =
+                              e.currentTarget.form!.elements.namedItem(
+                                "newLabel",
+                              ) as HTMLInputElement;
+                            if (input.value.trim())
+                              void save("concept", {
+                                label: input.value,
+                                category: group,
+                                direction,
+                              }).then(() => {
+                                input.value = "";
+                              });
+                          }}
+                        >
+                          Crear concepto
+                        </button>
+                      </div>
+                    </details>
+                  </fieldset>
+                  {editing?.support && (
+                    <input
+                      type="hidden"
+                      name="concept"
+                      value={editing.concept}
+                    />
+                  )}
+                  {!editing && link === "bill" && (
+                    <>
+                      <label>
+                        Cliente con saldo validado
+                        <select
+                          required
+                          value={customer}
+                          onChange={(e) => U(e.target.value)}
+                        >
+                          <option value="">Selecciona un cliente</option>
+                          {[
+                            ...new Map(
+                              book.bills.map((x) => [x.customer, x.name]),
+                            ).entries(),
+                          ].map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!book.bills.length && (
+                        <p>
+                          Sin facturas disponibles. Valida primero el saldo en
+                          Ventas → Cartera.
+                        </p>
+                      )}
+                      {book.bills
+                        .filter((b) => b.customer === customer)
+                        .map((b) => (
+                          <label key={b.id}>
+                            Factura {b.number} · Saldo {money(+b.remaining)} ·
+                            Corte {b.as_of}
+                            <input
+                              type="number"
+                              min={0}
+                              max={b.remaining}
+                              name={"bill_" + b.id}
+                              placeholder="Abono en pesos"
+                            />
+                          </label>
+                        ))}
+                      <small>
+                        El valor de la entrada debe coincidir con la suma de los
+                        abonos.
+                      </small>
+                    </>
+                  )}
+                  {!editing && link === "debt" && (
+                    <>
+                      <label>
+                        Obligación
+                        <select
+                          name="debt"
+                          required
+                          defaultValue={linkedDebt?.id ?? ""}
+                        >
+                          <option value="">Seleccionar obligación</option>
+                          {book.debts.map((o) => (
+                            <option key={o.id} value={o.id}>
+                              {o.creditor} · {o.document} ·{" "}
+                              {money(+o.remaining)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {!book.debts.length && (
+                        <p>
+                          No hay obligaciones compartidas disponibles. Revisa
+                          Deudas y tus permisos.
+                        </p>
+                      )}
+                      <div className="cw-grid">
+                        {Object.entries({
+                          capital: "Capital",
+                          interest: "Intereses",
+                          insurance: "Seguros",
+                          fees: "Comisiones",
+                          other: "Otros cargos",
+                        }).map(([k, v]) => (
+                          <label key={k}>
+                            {v}
+                            <input
+                              type="number"
+                              name={k}
+                              min={0}
+                              required
+                              defaultValue={0}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                  {!editing && link && link !== "none" && (
+                    <>
+                      <label>
+                        Referencia única del soporte
+                        <input
+                          required
+                          minLength={3}
+                          maxLength={120}
+                          name="support"
+                        />
+                      </label>
+                      <label className="cw-check">
+                        <input
+                          type="checkbox"
+                          name="verified"
+                          value="true"
+                          required
+                        />
+                        Verifiqué el titular, el soporte y los valores.
+                      </label>
+                    </>
+                  )}
                   <label>
                     Nombre del tercero
-                    <input required name="party" maxLength={120} />
+                    <input
+                      required
+                      name="party"
+                      maxLength={120}
+                      readOnly={!!editing?.support}
+                      defaultValue={
+                        editing?.party ??
+                        linkedBill?.name ??
+                        linkedDebt?.creditor
+                      }
+                    />
                   </label>
                 </>
               )}
@@ -462,6 +833,10 @@ export function DailyCash() {
                     max={9999999999999}
                     required
                     name="amount"
+                    defaultValue={
+                      editing ? Math.abs(editing.amount) : undefined
+                    }
+                    readOnly={!!editing?.support}
                   />
                 </label>
                 <label>
@@ -470,6 +845,7 @@ export function DailyCash() {
                     : "Observación o referencia"}
                   <input
                     name="note"
+                    defaultValue={editing?.note}
                     maxLength={500}
                     required={mode === "open"}
                     minLength={mode === "open" ? 3 : undefined}
@@ -493,7 +869,9 @@ export function DailyCash() {
                       ? "Registrar traslado"
                       : mode === "concept"
                         ? "Guardar concepto"
-                        : "Guardar movimiento"}
+                        : editing
+                          ? "Enviar corrección"
+                          : "Guardar movimiento"}
             </button>
           </div>
         </fieldset>
@@ -536,7 +914,7 @@ export function DailyCash() {
           <input
             type={daily ? "date" : "month"}
             min={daily ? "2026-12-01" : "2026-12"}
-            max={daily ? today() : today().slice(0, 7)}
+            max={daily ? server : server.slice(0, 7)}
             value={daily ? day : month}
             disabled={busy}
             onChange={(e) => {
@@ -545,8 +923,8 @@ export function DailyCash() {
               date(
                 daily
                   ? e.target.value
-                  : e.target.value === today().slice(0, 7)
-                    ? today()
+                  : e.target.value === server.slice(0, 7)
+                    ? server
                     : e.target.value + "-01",
               );
             }}
@@ -594,7 +972,7 @@ export function DailyCash() {
           )
             .filter(
               (v) =>
-                v <= today() &&
+                v <= server &&
                 new Date(v + "T12:00:00Z").getUTCMonth() ===
                   +month.slice(-2) - 1,
             )
@@ -623,7 +1001,172 @@ export function DailyCash() {
           {notice}
         </p>
       )}
+      {daily && !canDate && (
+        <p>
+          Solo consulta. Únicamente el CREADOR puede operar una fecha anterior.
+        </p>
+      )}
+      {daily &&
+        opened &&
+        !locked &&
+        canDate &&
+        !turned &&
+        enabled(acc) &&
+        (register || close) && (
+          <div className="cw-card">
+            <p>Saldo inicial · {money(base)}</p>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => save("turn", { account: acc.id })}
+            >
+              Abrir turno del {day}
+            </button>
+          </div>
+        )}
+      {daily && shortcut && !mode && (
+        <section className="cw-card">
+          <p>
+            {linkedBill
+              ? "Factura " + linkedBill.number + " · " + linkedBill.name
+              : linkedDebt
+                ? linkedDebt.creditor + " · " + linkedDebt.document
+                : "Sin saldo disponible o sin permiso para registrar el pago."}
+          </p>
+          {payConcept && (linkedBill || linkedDebt) && (
+            <button
+              disabled={!valid || busy || !register}
+              onClick={() => {
+                start("move", payConcept.direction, payConcept.category);
+                P(payConcept.id);
+                U(linkedBill?.customer ?? "");
+              }}
+            >
+              Continuar con {acc.name}
+            </button>
+          )}
+        </section>
+      )}
       {form}
+      {tab === 5 && (
+        <section className="cw-card">
+          <h2>Movimientos del periodo</h2>
+          <label>
+            Buscar por fecha, caja, tercero, categoría, referencia o responsable
+            <input value={filter} onChange={(e) => F(e.target.value)} />
+          </label>
+          {entries
+            .filter(
+              (e) =>
+                ["move", "transfer"].includes(e.op) &&
+                !e.cancelled &&
+                [
+                  e.day,
+                  accName(e.account),
+                  accName(e.peer),
+                  e.party,
+                  desc(e),
+                  e.author,
+                  e.id,
+                  e.support,
+                ]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(filter.toLowerCase()),
+            )
+            .map((e) => (
+              <div key={e.id}>
+                <small>
+                  {e.op === "transfer"
+                    ? accName(e.account) + " → " + accName(e.peer)
+                    : e.amount > 0
+                      ? "Entrada"
+                      : "Salida"}
+                </small>
+                {detail(e)}
+              </div>
+            ))}
+        </section>
+      )}
+      {tab === 6 && (
+        <section className="cw-card">
+          <h2>Solicitudes e historial</h2>
+          {!book.changes.length && (
+            <p>No hay correcciones visibles para tu perfil.</p>
+          )}
+          {book.changes.map((c) => (
+            <div key={c.id} className="cw-row">
+              <div>
+                <strong>
+                  {c.status === "pending"
+                    ? "Pendiente"
+                    : c.status === "approved"
+                      ? "Aprobada"
+                      : "Rechazada"}{" "}
+                  · {accName(c.original.account)} · {c.original.day}
+                </strong>
+                <p>
+                  {c.name} ·{" "}
+                  {new Date(c.created).toLocaleString("es-CO", {
+                    timeZone: "America/Bogota",
+                  })}{" "}
+                  · {c.reason}
+                </p>
+                <p>
+                  Original · {c.original.party} · {desc(c.original)} ·{" "}
+                  {money(c.original.amount)} · {c.original.note}
+                </p>
+                <p>
+                  {c.proposal.void
+                    ? "Anular movimiento"
+                    : "Propuesta · " +
+                      c.proposal.party +
+                      " · " +
+                      desc(c.proposal) +
+                      " · " +
+                      money(
+                        Number(c.proposal.amount) *
+                          (concepts.find((x) => x.id === c.proposal.concept)
+                            ?.direction ?? 1),
+                      ) +
+                      " · " +
+                      c.proposal.note}
+                </p>
+                <small>
+                  {c.target} · {c.reviewerName}{" "}
+                  {c.reviewed &&
+                    new Date(c.reviewed).toLocaleString("es-CO", {
+                      timeZone: "America/Bogota",
+                    })}
+                </small>
+                {c.closures?.map((x) => (
+                  <small key={x.id}>
+                    Cierre anterior {x.day} · {money(x.amount)} · Real{" "}
+                    {money(x.actual ?? x.amount)}
+                  </small>
+                ))}
+              </div>
+              {book.creator && c.status === "pending" && (
+                <>
+                  <button
+                    disabled={busy}
+                    onClick={() => save("approve", { target: c.id })}
+                  >
+                    Aprobar
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => save("reject", { target: c.id })}
+                  >
+                    Rechazar
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
       {daily && !enabled(acc) && (
         <p role="alert">
           Solo consulta. La caja está inactiva o la autorización está vencida.
@@ -637,7 +1180,7 @@ export function DailyCash() {
               ? "Apertura registrada el " + acc.opened
               : "Confirma el saldo inicial con su soporte. El histórico se conserva por separado."}
           </p>
-          {!acc.opened && enabled(acc) && close && !mode && (
+          {canDate && !acc.opened && enabled(acc) && close && !mode && (
             <button className="primary" onClick={() => start("open")}>
               Registrar apertura
             </button>
@@ -848,7 +1391,38 @@ export function DailyCash() {
                       </summary>
                       {items.map((c) => (
                         <div className="cw-row" key={c.id}>
-                          <span>{c.label}</span>
+                          <span>
+                            {c.label}
+                            <small>
+                              {c.link === "bill"
+                                ? "Cartera"
+                                : c.link === "debt"
+                                  ? "Deudas"
+                                  : "Sin vínculo"}
+                            </small>
+                          </span>
+                          {book.creator && (
+                            <button
+                              disabled={busy}
+                              onClick={() =>
+                                save("configure", {
+                                  target: c.id,
+                                  link:
+                                    c.link === "none"
+                                      ? direction === 1
+                                        ? "bill"
+                                        : "debt"
+                                      : "none",
+                                })
+                              }
+                            >
+                              {c.link !== "none"
+                                ? "Desvincular"
+                                : direction === 1
+                                  ? "Vincular a cartera"
+                                  : "Vincular a deudas"}
+                            </button>
+                          )}
                           <strong>{money(value(c))}</strong>
                         </div>
                       ))}
@@ -921,7 +1495,7 @@ export function DailyCash() {
                 <p>
                   Real ·{" "}
                   {closing
-                    ? money(closing.amount)
+                    ? money(closing.actual ?? closing.amount)
                     : filled
                       ? money(actual)
                       : "—"}
@@ -929,7 +1503,7 @@ export function DailyCash() {
                 <h2>
                   Diferencia ·{" "}
                   {closing
-                    ? money(closing.amount - expected)
+                    ? money((closing.actual ?? closing.amount) - expected)
                     : filled
                       ? money(actual - expected)
                       : "—"}
