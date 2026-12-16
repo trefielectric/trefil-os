@@ -63,6 +63,12 @@ export interface DailyEntry {
 
 export type EventKind = "overtime" | "absence" | "commission" | "fondetrefil" | "permission" | "vacation" | "adjustment";
 export interface PayrollEvent {
+  leave_mode?: "recover"|"paid"|"unpaid"|null;
+  leave_minutes?: number;
+  apply_on?:string;
+  deadline?:string;
+  attachment?:string;
+  credits?:{day:string;minutes:number}[];
   id: string;
   employee_id: string;
   kind: EventKind;

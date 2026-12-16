@@ -1,4 +1,5 @@
 "use client";
+import { used } from "./payroll-leave";
 import { useState } from "react";
 import {
   can,
@@ -51,6 +52,7 @@ const hrs = (m: number) => Math.floor(m / 60) + " h " + (m % 60) + " min";
 const btn = "button button-secondary",
   primary = "button button-primary";
 type Props = {
+  cross: (id: string, date: string) => void;
   data: PayrollInputs;
   periods: PayrollPeriods;
   planner: Planner;
@@ -63,6 +65,7 @@ type Props = {
   selectPeriod: (id: string) => void;
 };
 export function PlannerPanel({
+  cross,
   data,
   periods,
   planner,
@@ -120,7 +123,13 @@ export function PlannerPanel({
       worked,
       extra,
       events,
-      left: Math.round((extra / 60) * 100 - sumUnits(events) * 100) / 100,
+      recovered: used(data, e.id, day),
+      left:
+        Math.round(
+          ((extra - used(data, e.id, day) - Math.round(sumUnits(events) * 60)) /
+            60) *
+            100,
+        ) / 100,
     };
   }
   function sumUnits(rows: PayrollInputs["events"]) {
@@ -191,11 +200,26 @@ export function PlannerPanel({
           }
         >
           {intake.length > 0 && (
-            <Table columns={["Colaborador · Excel", "Cargo", "Salario mensual de referencia", "Estado"]}>
-              {intake.map(row => <tr key={row.id}>
-                <td>{row.full_name}</td><td>{row.job_title}</td>
-                <td>{cop(row.monthly)}</td><td><button className={btn} onClick={()=>go("collaborators")}>Fichas por completar</button></td>
-              </tr>)}
+            <Table
+              columns={[
+                "Colaborador · Excel",
+                "Cargo",
+                "Salario mensual de referencia",
+                "Estado",
+              ]}
+            >
+              {intake.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.full_name}</td>
+                  <td>{row.job_title}</td>
+                  <td>{cop(row.monthly)}</td>
+                  <td>
+                    <button className={btn} onClick={() => go("collaborators")}>
+                      Fichas por completar
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </Table>
           )}
           {!staff.length ? (
@@ -395,7 +419,8 @@ export function PlannerPanel({
           ]}
         >
           {roster.map((e) => {
-            const { plan, slot, r, worked, extra, events, left } = stats(e);
+            const { plan, slot, r, worked, extra, events, left, recovered } =
+              stats(e);
             return (
               <tr key={e.id}>
                 <td>{e.full_name}</td>
@@ -422,6 +447,18 @@ export function PlannerPanel({
                 <td>{r?.check_out ? hrs(worked) : "—"}</td>
                 <td>
                   {plan && r?.check_out ? hrs(extra) : "—"}
+                  {recovered > 0 && <small>Repuesto · {hrs(recovered)}</small>}
+                  {data.events
+                    .filter(
+                      (t) =>
+                        t.employee_id === e.id &&
+                        t.kind === "permission" &&
+                        t.status === "approved" &&
+                        t.start_on === day,
+                    )
+                    .map((t) => (
+                      <small key={t.id}>{t.concept}</small>
+                    ))}
                   {events.map((t) => (
                     <small key={t.id}>
                       {t.units} h · {decisionLabels[t.status]}
@@ -440,6 +477,14 @@ export function PlannerPanel({
                       >
                         {r ? "Editar" : "Registrar"}
                       </button>
+                      {left > 0 && can(data, "decide") && (
+                        <button
+                          className={btn}
+                          onClick={() => cross(e.id, day)}
+                        >
+                          Cruzar permiso
+                        </button>
+                      )}
                       {left > 0 &&
                         (rates.length ? (
                           <button
@@ -635,7 +680,10 @@ export function PlannerPanel({
   const line = lines.find((l) => l.employee_id === p.id),
     edit = can(data, "manage") && !period.approved_at && a <= b;
   const events = data.events.filter(
-    (e) => e.employee_id === p.id && e.start_on >= a && e.start_on <= b,
+    (e) =>
+      e.employee_id === p.id &&
+      (e.apply_on ?? e.start_on) >= a &&
+      (e.apply_on ?? e.start_on) <= b,
   );
   const discounts = data.withholdings.filter(
     (w) =>

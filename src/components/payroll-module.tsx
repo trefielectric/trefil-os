@@ -10,6 +10,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { LeavePanel } from "./payroll-leave";
 import { PlannerPanel, type Planner } from "./payroll-planner";
 import { Collaborators } from "./payroll-collaborators";
 import { DailyRegister } from "./payroll-daily";
@@ -34,6 +35,7 @@ const tabs = [
   { id: "overview", label: "Resumen", Icon: ReceiptText },
   { id: "collaborators", label: "Colaboradores", Icon: UsersRound },
   { id: "daily", label: "Planilla de asistencia", Icon: CalendarDays },
+  { id: "leave", label: "Permisos y compensaciones", Icon: CalendarDays },
   { id: "salaries", label: "Liquidar nómina", Icon: CircleDollarSign },
   { id: "history", label: "Histórico de nómina", Icon: ReceiptText },
 ] as const;
@@ -51,6 +53,15 @@ export function PayrollModule(props: ModuleProps) {
 
 function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
   const [tab, setTab] = useState<Tab>("overview");
+  const [leaveDate, at] = useState("");
+  useEffect(() => {
+    const route = () => {
+      if (location.hash === "#nomina/permisos") setTab("leave");
+    };
+    route();
+    window.addEventListener("hashchange", route);
+    return () => window.removeEventListener("hashchange", route);
+  }, []);
   const [person, pick] = useState("");
   const [data, setData] = useState<{
     inputs: PayrollInputs;
@@ -109,17 +120,23 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
   }, [load]);
 
   const save: PayrollAction = async (action, payload, message) => {
-    const result = ["schedule", "complete"].includes(action)
-      ? await client.rpc("payroll_planner", {
+    const result = ["leave", "extend", "credit", "undo"].includes(action)
+      ? await client.rpc("trefil_leave", {
           p_org: organizationId,
           p_action: action,
           p_data: payload,
         })
-      : await client.rpc("payroll_input_action", {
-          p_organization_id: organizationId,
-          p_action: action,
-          p_data: payload,
-        });
+      : ["schedule", "complete"].includes(action)
+        ? await client.rpc("payroll_planner", {
+            p_org: organizationId,
+            p_action: action,
+            p_data: payload,
+          })
+        : await client.rpc("payroll_input_action", {
+            p_organization_id: organizationId,
+            p_action: action,
+            p_data: payload,
+          });
     if (result.error) throw result.error;
     if (action === "complete" || action === "save_employee") pick(result.data);
     setFeedback(message);
@@ -182,6 +199,10 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
                 type="button"
                 aria-current={tab === id ? "page" : undefined}
                 onClick={() => {
+                  if (id === "leave") {
+                    at("");
+                    pick("");
+                  }
                   setTab(id);
                   setFeedback("");
                 }}
@@ -196,7 +217,24 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
               {feedback}
             </p>
           )}
+          {tab === "leave" && (
+            <LeavePanel
+              data={data.inputs}
+              periods={data.periods}
+              save={save}
+              org={organizationId}
+              planner={data.planner}
+              person={person}
+              at={leaveDate}
+              openStaff={() => setTab("collaborators")}
+            />
+          )}
           <PlannerPanel
+            cross={(id, date) => {
+              pick(id);
+              at(date);
+              setTab("leave");
+            }}
             {...periodProps}
             data={data.inputs}
             periods={data.periods}

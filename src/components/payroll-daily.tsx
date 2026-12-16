@@ -12,7 +12,7 @@ import {
 } from "./payroll-ui";
 import styles from "./payroll-module.module.css";
 
-const operations: EventKind[] = ["overtime", "absence", "permission", "vacation"];
+const operations: EventKind[] = ["overtime", "absence", "vacation"];
 const economic: EventKind[] = ["commission", "fondetrefil", "adjustment"];
 export function DailyRegister({ data, save }: { data: PayrollInputs; save: PayrollAction }) {
   const [day, setDay] = useState<"new" | DailyEntry | null>(null);
