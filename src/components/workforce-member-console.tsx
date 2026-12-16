@@ -28,6 +28,7 @@ import {
   type RoleDefinition,
   type WorkforceDay,
 } from "@/lib/workforce";
+import { PayrollGrants } from "./payroll-workspace";
 import { Field } from "./ui";
 import type { Perform } from "./workforce-app";
 import { invokeWorkforceInvite } from "@/lib/workforce-invite";
@@ -38,6 +39,7 @@ const moduleNames: Record<string, string> = {
   workforce: "Equipo y tareas",
   finance: "Finanzas",
   cash: "Caja",
+
   inventory: "Inventarios",
   sales: "Ventas",
   debts: "Deudas",
@@ -186,6 +188,7 @@ export function WorkforceMemberConsole({
             loginCopied={loginCopied}
             createLink={() => createPrivateLink(selected)}
           />
+          <PayrollGrants key={selected.id} person={selected.id} name={selected.full_name}/>
           <AvailabilityEditor person={selected} busy={busy} perform={perform} />
           <section className="member-tasks-panel">
             <div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import type {Planner} from "./payroll-planner";
 import { Pencil, Plus } from "lucide-react";
 import { Badge, Field, Modal } from "./ui";
 import {
@@ -15,7 +16,8 @@ const affiliationFields = [
   ["eps", "EPS"], ["pension", "Fondo de pensión"], ["arl", "ARL"], ["compensation", "Caja de compensación"], ["severance", "Fondo de cesantías"],
 ] as const;
 
-export function Collaborators({ data, save }: { data: PayrollInputs; save: PayrollAction }) {
+export function Collaborators({ data, save,intake,pick }: { intake:Planner["intake"];pick:(id:string)=>void; data: PayrollInputs; save: PayrollAction }) {
+  const [draft,setDraft]=useState<Planner["intake"][number]>()
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
   const [employment, setEmployment] = useState("");
@@ -30,6 +32,7 @@ export function Collaborators({ data, save }: { data: PayrollInputs; save: Payro
     (!employment || row.active === (employment === "active")) &&
     (!search || `${row.full_name} ${row.job_title} ${row.document_number ?? ""}`.toLocaleLowerCase("es-CO").includes(search.trim().toLocaleLowerCase("es-CO"))));
   return <div className={styles.stack}>
+    {!!intake.length&&<Panel title="Fichas del Excel por completar" detail="Verifica cada vínculo antes de activarlo. El salario mensual de referencia requiere registro y aprobación en Salarios."><Table columns={["Nombre","Cargo","Referencia mensual",""]}>{intake.map(t=><tr key={t.id}><td>{t.full_name}</td><td>{t.job_title}</td><td>{cop(t.monthly)}</td><td><button className="button button-secondary" onClick={()=>{setDraft(t);setEditing("new")}}>Completar ficha</button></td></tr>)}</Table></Panel>}
     <Panel title="Base de datos de colaboradores" actions={manage && sensitive && <button className="button button-primary" onClick={() => setEditing("new")}><Plus size={16}/>Nuevo colaborador</button>}>
       <div className={styles.filters}>
         <LabeledInput label="Buscar colaborador" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Nombre o cargo"/>
@@ -42,7 +45,7 @@ export function Collaborators({ data, save }: { data: PayrollInputs; save: Payro
       </div>
       {rows.length ? <Table columns={["Colaborador", "Departamento", "Cargo", "Ingreso", "Salario vigente", "Estado", ""]}>
         {rows.map(row => <tr key={row.id}>
-          <td><button className={styles.link} onClick={() => setDetail(row)}>{row.full_name}</button>{row.document_number && <small>{row.document_type} · {row.document_number}</small>}</td>
+          <td><button className={styles.link} onClick={() => {pick(row.id);setDetail(row)}}>{row.full_name}</button>{row.document_number && <small>{row.document_type} · {row.document_number}</small>}</td>
           <td>{row.department}</td><td>{row.job_title}</td><td>{formatDate(row.hired_on)}</td>
           <td>{salaries.has(row.id) ? cop(salaries.get(row.id)?.monthly_salary) : "—"}</td>
           <td><Badge tone={row.active ? "green" : "neutral"}>{row.active ? "Activo" : "Inactivo"}</Badge></td>
@@ -53,7 +56,7 @@ export function Collaborators({ data, save }: { data: PayrollInputs; save: Payro
     {sensitive && !!data.audit?.length && <AuditTable rows={data.audit}/>}
     {detail && <EmployeeDetails employee={detail} sensitive={sensitive} onClose={() => setDetail(null)}/>}
     {editing && <EmployeeForm key={editing === "new" ? "new" : editing.id}
-      employee={editing === "new" ? undefined : editing} employees={data.employees} sensitive={sensitive} onClose={() => setEditing(null)} save={save}/>}
+      draft={draft} employee={editing === "new" ? undefined : editing} employees={data.employees} sensitive={sensitive} onClose={() => {setDraft(undefined);setEditing(null)}} save={save}/>}
   </div>;
 }
 
@@ -84,8 +87,8 @@ function EmployeeDetails({ employee, onClose, sensitive }: { employee: Employee;
   </Modal>;
 }
 
-function EmployeeForm({ employee, employees, sensitive, onClose, save }: {
-  employee?: Employee; employees: Employee[]; sensitive: boolean; onClose: () => void; save: PayrollAction;
+function EmployeeForm({ draft,employee, employees, sensitive, onClose, save }: {
+  draft?:Planner["intake"][number]; employee?: Employee; employees: Employee[]; sensitive: boolean; onClose: () => void; save: PayrollAction;
 }) {
   const groupId = useId();
   const [nextKey, setNextKey] = useState(100);
@@ -113,13 +116,13 @@ function EmployeeForm({ employee, employees, sensitive, onClose, save }: {
         .some(field => (payload[field] ?? null) !== (employee?.[field as "bank_name"] ?? null));
       if (changedBank && (!payload.bank_support || !payload.reason)) throw new Error("Registra la certificación bancaria y el motivo del cambio.");
     }
-    await save("save_employee", payload, employee ? "Ficha actualizada." : "Colaborador registrado.");
+    await save(draft?"complete":"save_employee", {...payload,intake:draft?.id}, employee ? "Ficha actualizada." : "Colaborador registrado.");
   };
   return <FormDialog title={employee ? "Editar colaborador" : "Nuevo colaborador"} onClose={onClose} onSave={saveForm}>
-    <LabeledInput label="Nombres y apellidos" name="full_name" defaultValue={employee?.full_name} required full autoComplete="off"/>
+    <LabeledInput label="Nombres y apellidos" name="full_name" defaultValue={employee?.full_name??draft?.full_name} required full autoComplete="off"/>
     <LabeledInput label="Departamento" name="department" defaultValue={employee?.department} list={`${groupId}-departments`} required/>
     <datalist id={`${groupId}-departments`}>{departments.map(row => <option key={row} value={row}/>)}</datalist>
-    <LabeledInput label="Cargo" name="job_title" defaultValue={employee?.job_title} list={`${groupId}-positions`} required/>
+    <LabeledInput label="Cargo" name="job_title" defaultValue={employee?.job_title??draft?.job_title} list={`${groupId}-positions`} required/>
     <datalist id={`${groupId}-positions`}>{positions.map(row => <option key={row} value={row}/>)}</datalist>
     <LabeledInput label="Fecha de ingreso" name="hired_on" type="date" defaultValue={employee?.hired_on} required/>
     <LabeledInput label="Tipo de contrato" name="contract_type" defaultValue={employee?.contract_type} required/>

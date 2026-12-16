@@ -1,7 +1,8 @@
 'use client';
 import { getDebtCalendar, getRecurringBillBalance, getDebtModuleState } from '@/lib/debts/engine';
 import { JornadaPermissions, PublicWorkspace } from "@/lib/jornada-permissions";
-import { usePayrollAccess } from "@/lib/payroll/access";
+import { PayrollWorkspace } from "./payroll-workspace";
+
 import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Package, LayoutDashboard, ArrowRightLeft, Wallet, Landmark, CheckCheck, ShieldCheck, Bell, Activity, Settings, Search, ChevronDown, ChevronRight, Plus, Download, ArrowUpRight, ArrowDownLeft, ArrowRight, Building2, Menu, X, HardDrive, Check, LockKeyhole, Users, ShoppingCart, Code2, CalendarClock, FileBarChart, Archive, Receipt } from 'lucide-react';
 import { createEmptyState, formatCOP, getAccountBalance, getDebtBalance, deriveAlerts, toCents, fromCents, add } from '@/lib/finance';
@@ -42,6 +43,7 @@ const reportPeriods=Array.from({length:3},(_,offset)=>{
 const navItems = [
   {id:'overview',label:'Resumen general',icon:LayoutDashboard},
   {id:'notifications',label:'Notificaciones',icon:Bell},
+  {id:'nomina',label:'Nómina',icon:Receipt},
   {id:'accounts',label:'Manejo de caja',icon:Wallet},
   {id:'agenda',label:'Agenda financiera',icon:CalendarClock},
   {id:'inventory',label:'Inventarios',icon:Package},
@@ -57,6 +59,7 @@ const navItems = [
   {id:'team',label:'Equipo',icon:Users},
 ] as const;
 const titles:Record<View,{title:string;subtitle:string}> = {
+  nomina:{title:'Nómina',subtitle:'Gestión de personal'},
   notifications:{title:'Notificaciones',subtitle:'Actividad personal'},
   agenda:{title:'Tus compromisos, siempre a tiempo.',subtitle:'Vencimientos, proveedores y pagos vinculados a Caja sin duplicar desembolsos.'},
   sales:{title:'Cada venta, con su historia.',subtitle:'Clientes, cotizaciones, pedidos, facturación y cartera sin duplicar Caja ni Inventarios.'},
@@ -87,18 +90,18 @@ type PaymentsResult = { guest: boolean; snapshot: HistoricalPayments | null; err
 type HistoricalCashResult = { snapshot: HistoricalCashSnapshot; error?: never } | { snapshot?: never; error: string };
 
 const viewPermission:Record<View,string> = {
-  notifications:'',overview:'finance_view',transactions:'finance_view',accounts:'cash_view',agenda:'agenda_view',
+  nomina:'payroll_read',notifications:'',overview:'finance_view',transactions:'finance_view',accounts:'cash_view',agenda:'agenda_view',
   inventory:'inventory_view',sales:'sales_view',debts:'debts_view',reports:'reports_view',
   alegra:'alegra_read',reconciliations:'finance_view',approvals:'finance_approve',alerts:'finance_view',
   audit:'reports_view',settings:'people_manage',team:'',
 };
 export function FinanceApp() {
   const capabilities=useContext(JornadaPermissions);
-  const payroll=usePayrollAccess();
+
   const guest=useContext(PublicWorkspace);
   const uploadsHref=guest?'/cargas/':'/cargas/?ingresar=1';
   const inbox=useInbox(!guest);
-  const allowed=(id:View)=>id==="notifications"?!guest:guest||!viewPermission[id]||capabilities.includes(viewPermission[id]);
+  const allowed=(id:View)=>id==="nomina"?!guest:id==="notifications"?!guest:guest||!viewPermission[id]||capabilities.includes(viewPermission[id]);
   const [state,setState]=useState<State|null>(null);
   const current=useRef<State|null>(null);
   const [actorId,setActorId]=useState('');
@@ -310,7 +313,7 @@ export function FinanceApp() {
       <nav aria-label="Navegación principal">{item('overview')}{item('notifications')}</nav>
       <div className="nav-label">ADMINISTRATIVO</div>
       <nav aria-label="Administrativo">{item('accounts')}
-      {(payroll.status==='mfa_required'||(payroll.status==='ready'&&payroll.permissions.includes('payroll.read')))&&<a className="nav-item" href="/nomina/"><Receipt size={18}/><span>Nómina</span></a>}
+      {item('nomina')}
       {item('debts')}{item('agenda')}{item('reports')}</nav>
       <div className="nav-label">OPERATIVO</div><nav aria-label="Operativo">
       <a className="nav-item" href="/produccion/"><Package size={18}/><span>Producción</span></a>
@@ -325,7 +328,7 @@ export function FinanceApp() {
     <div className="main-shell">
       <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><MobileBrand/><strong>{navItems.find(i=>i.id===view)?.label}</strong></div><div className="topbar-actions">{!shared&&!publicCashDashboard&&<><div className="global-search"><Search size={16}/><input ref={searchRef} placeholder="Buscar movimientos…" aria-label="Buscar movimientos" value={search} onChange={e=>{setSearch(e.target.value);go('transactions');}}/><kbd>⌘ K</kbd></div><span className="topbar-separator"/><button className="notification-button icon-button" hidden={!allowed('alerts')} aria-label={'Ver '+(allowed('alerts')?openAlerts.length:0)+' alertas'} onClick={()=>go('alerts')}><Bell size={20}/>{allowed('alerts')&&openAlerts.length>0&&<i/>}</button></>}<span className="avatar avatar-small">TE</span></div></header>
       <main id="main-content">
-        {view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
+        {view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
         {guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
