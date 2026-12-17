@@ -314,6 +314,8 @@ export function FinanceApp() {
         </section>}
         {view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
+        {!guest&&allowed('debts')&&(view==='agenda'||view==='debts')&&
+          <SharedDebts key={view} agenda={view==='agenda'}/>}
         {view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
         {view!=='team'&&!publicCashDashboard&&<div className="context-bar">{view==='debts'?<div className="context-date"><span>{guest?'Perfil público · Prueba':'Datos locales de este navegador'}</span></div>:<div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div>}<div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
@@ -339,12 +341,7 @@ export function FinanceApp() {
         {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
         {view==='inventory'&&<InventoryCatalog embedded/>}
         {view==='sales'&&<SalesModule {...props}/>} 
-        {!guest&&allowed('debts')&&view==='agenda'&&<SharedDebts agenda/>}
         {view==='debts'&&<DebtsModule {...props} historicalPayments={paymentsContext} historicalPaymentsError={loadedPayments?.error} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
-        {!guest&&allowed('debts')&&view==='debts'&&<details className="panel" style={{padding:16,marginTop:16}}>
-          <summary style={{cursor:'pointer'}}>Obligaciones compartidas · Manejo de caja</summary>
-          <SharedDebts agenda={false}/>
-        </details>}
         {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
           <p>{loadedPayments.error}</p><button type="button" onClick={retryHistoricalPayments}>Reintentar Control de pagos</button>
         </div>}
