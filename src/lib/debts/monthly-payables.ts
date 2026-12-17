@@ -3,13 +3,14 @@ import { add, toCents, sub } from '../finance/money';
 import * as debtDomain from './engine';
 import { invoiceKey, pendingAgenda } from './pending-agenda';
 
-export function monthlyPayables(state: State, month: string, inScope: (location: string) => boolean) {
+export function monthlyPayables(state: State, month: string, inScope: (location: string) => boolean, asOf?:string, through?:string) {
   const module = debtDomain.getDebtModuleState(state);
   const templates = module.recurringTemplates.filter((row) => inScope(row.locationId));
   const templateIds = new Set(templates.map((row) => row.id));
-  const cutoff = debtDomain.debtMonthBounds(month).endDate;
+  const cutoff = asOf ?? debtDomain.debtMonthBounds(month).endDate;
+  const dueThrough=through ?? debtDomain.debtMonthBounds(month).endDate;
   const bills = module.recurringBills.filter(row => templateIds.has(row.templateId) &&
-    row.receivedDate <= cutoff && row.invoiceDate <= cutoff && row.dueDate <= cutoff);
+    row.receivedDate <= cutoff && row.invoiceDate <= cutoff && row.dueDate <= dueThrough);
   const outstanding = bills.filter(b => debtDomain.getRecurringBillBalance(state, b.id, cutoff) !== '0.00');
   const scopedDebts = state.debts.filter(d => inScope(d.locationId) && d.startDate <= cutoff);
   const documented = new Set(scopedDebts.map(d => invoiceKey(d.locationId, d.creditor, d.supplierInvoice)));
@@ -17,7 +18,7 @@ export function monthlyPayables(state: State, month: string, inScope: (location:
     const template = templates.find(t => t.id === bill.templateId)!;
     documented.add(invoiceKey(template.locationId, template.creditor, bill.reference));
   }
-  const agendaRows = pendingAgenda(state, cutoff, inScope, documented);
+  const agendaRows = pendingAgenda(state, cutoff, inScope, documented, dueThrough);
   const pending = agendaRows.filter(row => row.remaining !== '0.00');
   const rows = [
     ...pending.map(row => ({ ...row, source: 'Agenda', reference: row.invoiceNumber || row.reference })),

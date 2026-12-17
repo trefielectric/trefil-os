@@ -7,7 +7,7 @@ export function invoiceKey(location: string, party: string, invoice?: string) {
 }
 
 export function pendingAgenda(state: State, cutoff: string, inScope: (id: string) => boolean,
-  documented: Set<string>) {
+  documented: Set<string>, dueThrough = cutoff) {
   const agenda = getAgendaState(state);
   const posted = state.transactions.filter(t => t.status === 'posted' && t.date <= cutoff);
   const reversed = new Set(posted.map(t => t.reversalOf).filter(Boolean));
@@ -20,7 +20,7 @@ export function pendingAgenda(state: State, cutoff: string, inScope: (id: string
   const seen = new Set<string>();
   return agenda.obligations.flatMap(row => {
     const due = row.contractualDueDate ?? row.operationalDate;
-    if (!inScope(row.locationId) || !due || due > cutoff || !row.amount ||
+    if (!inScope(row.locationId) || !due || due > dueThrough || !row.amount ||
       !['fixed_recurring', 'variable_recurring'].includes(row.kind) ||
       !['scheduled', 'pending_payment', 'paid_supported'].includes(row.status)) return [];
     const key = invoiceKey(row.locationId, row.party, row.invoiceNumber);

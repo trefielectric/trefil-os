@@ -65,7 +65,7 @@ test('Deudas starts with four empty categories and accessible tabs without creat
     }),
   );
   for (const label of [
-    'Entidades financieras',
+    'Entidades bancarias',
     'Inversionistas',
     'Proveedores',
     'Obligaciones pendientes',

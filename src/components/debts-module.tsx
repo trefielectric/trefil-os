@@ -47,6 +47,7 @@ import { Badge, Field, Modal } from './ui';
 import { timestamp, type ViewProps } from './view-helpers';
 
 export interface DebtsModuleProps extends ViewProps {
+  homeCategory?: DebtCategory;
   integrations?: ReactNode;
   reports?: ReactNode;
   onOpenCash?: () => void;
@@ -77,7 +78,7 @@ interface DebtDialog {
 const CATEGORIES: { id: DebtCategory; label: string; description: string; icon: typeof Landmark }[] = [
   {
     id: 'entities',
-    label: 'Entidades financieras',
+    label: 'Entidades bancarias',
     description: 'Bancos, fondos y otras entidades',
     icon: Landmark,
   },
@@ -328,7 +329,7 @@ export function DebtsModule(props: DebtsModuleProps) {
   const historicalSource = historical && (selectedSource ?? (guest ? 'historical' : 'operation')) === 'historical'
     ? historical : null;
   const historicalMonth = historicalSource?.snapshot.months.find(row => row.month === historicalSource.month);
-  const category = selectedCategory ?? (historicalSource ? 'suppliers' : guest ? 'entities' : 'recurring');
+  const category = selectedCategory ?? props.homeCategory ?? (historicalSource ? 'suppliers' : guest ? 'entities' : 'recurring');
   const visibleTabs = TABS.filter(({ id }) => historicalSource
     ? id !== 'integrations'
     : (id !== 'integrations' || props.integrations) && (id !== 'reports' || props.reports));
@@ -400,7 +401,7 @@ export function DebtsModule(props: DebtsModuleProps) {
     setDialog({ kind, debtId, entityId });
   function chooseSource(source: DebtSource) {
     setSelectedSource(source);
-    setCategory(source === 'operation' ? 'recurring' : 'suppliers');
+    setCategory(props.homeCategory ?? (source === 'operation' ? 'recurring' : 'suppliers'));
     setTab('portfolio');
     setDialog(null);
     setSearch('');
@@ -416,7 +417,7 @@ export function DebtsModule(props: DebtsModuleProps) {
         </div>
       )}
       <div className="debts-layout" style={{gridTemplateColumns:'minmax(0, 1fr)',display:'grid',gap:14}}>
-        <nav aria-label="Categoría de deudas" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:8}}>
+        {!props.homeCategory && <nav aria-label="Categoría de deudas" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:8}}>
           {CATEGORIES.map(({ id, label, description, icon: Icon }) => (
             <button
               key={id}
@@ -437,7 +438,7 @@ export function DebtsModule(props: DebtsModuleProps) {
               </span>
             </button>
           ))}
-        </nav>
+        </nav>}
         <div className="debts-content">
           <div className="debts-navigation" role="tablist" aria-label="Control de obligaciones">
             {visibleTabs.map(({ id, label, icon: Icon }, index, all) => (
