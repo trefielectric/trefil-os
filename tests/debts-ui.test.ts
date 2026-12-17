@@ -124,6 +124,9 @@ test('the public Deudas tabs open the imported supplier totals without showing o
   ));
   assert.match(signed, /Obligaciones recurrentes pendientes de pago al corte mensual/);
   assert.match(signed, /Total por pagar al corte/);
+  assert.ok(signed.indexOf('Total por pagar al corte') < signed.indexOf('Simular financiación'));
+  assert.ok(signed.indexOf('Agenda financiera') < signed.indexOf('Facturas, abonos y saldos de proveedores'));
+  assert.doesNotMatch(signed, /Cada compromiso, con su respaldo|Ya está precargado/);
   assert.match(html, /Fuente de obligaciones/);
   assert.match(html, /Histórico de Control de pagos · 2026/);
   assert.match(html, /role="tabpanel"[^>]*>[\s\S]*?>44</);

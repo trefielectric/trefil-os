@@ -419,56 +419,14 @@ export function DebtsModule(props: DebtsModuleProps) {
   }
   return (
     <div className="debts-workspace">
-      {!historicalSource && <>
-        <button className="button button-secondary" onClick={()=>setShowPlant(!showPlant)} aria-expanded={showPlant}>Facturas, abonos y saldos de proveedores de Producción</button>
-        {showPlant && <PlantSuppliers/>}
-      </>}
-      <div className="debts-header">
-        <div>
-          <div className="eyebrow">MÓDULO 03 · OBLIGACIONES Y VENCIMIENTOS</div>
-          <h2>{historicalSource ? 'Deudas y pagos históricos' : 'Cada compromiso, con su respaldo'}</h2>
-          {historicalSource ? <p>Consulta los cortes de 2026 de préstamos, inversiones, proveedores y obligaciones.</p> : <p>
-            Documenta el origen, distingue capital de intereses y confirma cada pago desde el libro de Caja.
-            El plan oficial y el simulador conservan propósitos diferentes.
-          </p>}
-        </div>
-        {!historicalSource && <button type="button" className="button button-secondary" onClick={() => open('simulator')}>
-          <Calculator size={16} />
-          Simular financiación
-        </button>}
-      </div>
-      {historical && (
+      {historicalSource && (
         <div className="debts-actions" role="group" aria-label="Fuente de obligaciones">
-          <button type="button" className={`button ${historicalSource ? 'button-primary' : 'button-secondary'}`}
-            aria-pressed={Boolean(historicalSource)} onClick={() => chooseSource('historical')}>
-            Histórico de Control de pagos · 2026
-          </button>
-          <button type="button" className={`button ${historicalSource ? 'button-secondary' : 'button-primary'}`}
-            aria-pressed={!historicalSource} onClick={() => chooseSource('operation')}>
+          <strong>Histórico de Control de pagos · 2026</strong>
+          <button type="button" className="button button-primary" onClick={() => chooseSource('operation')}>
             Obligaciones pendientes · {guest ? 'Operación de prueba' : 'Operación local'}
           </button>
         </div>
       )}
-      {historical && !historicalSource && <Notice>
-        <FileCheck2 size={17} />
-        <p>
-          Ya está precargado el corte documental de Control de pagos 2026: préstamos, inversionistas,
-          saldos de proveedores y compromisos recurrentes. Al abrir Deudas se muestra primero esta base;
-          los pagos nuevos se registran una sola vez en Caja y luego se concilian aquí.
-        </p>
-      </Notice>}
-      {props.historicalPaymentsError && <Notice warning>
-        <AlertTriangle size={17} />
-        <p>{props.historicalPaymentsError}</p>
-      </Notice>}
-      {!historicalSource && <Notice>
-        <ShieldCheck size={17} />
-        <p>
-          Registro local en este navegador. No existe conexión operativa institucional con bancos o Supabase.
-          Los ORÍGENES bancarios históricos, renegociaciones y excepciones que requieren autorización
-          permanecen pendientes; no se simulan identidades, códigos ni aprobaciones.
-        </p>
-      </Notice>}
       <div className="debts-layout">
         <nav className="debts-selector" aria-label="Categoría de deudas">
           <span>Obligaciones</span>
@@ -550,7 +508,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 <h3>{nameFor(category)}</h3>
                 <p>
                   {category === 'recurring'
-                    ? 'Obligaciones recurrentes pendientes de pago al corte mensual.'
+                    ? 'Obligaciones recurrentes pendientes de pago al corte mensual. Registro local en este navegador.'
                     : category === 'suppliers'
                       ? 'Directorio y cuenta corriente: facturas a crédito, pagos reales, chatarra y devoluciones reconocidas.'
                       : 'Expedientes documentales, planes oficiales, pagos y conciliación por acreedor.'}
@@ -1054,6 +1012,23 @@ export function DebtsModule(props: DebtsModuleProps) {
           </div>
         </div>
       </div>
+      {!historicalSource && (
+        <div className="debts-actions" role="group" aria-label="Otras herramientas de Deudas">
+          {historical && <button type="button" className="button button-secondary" onClick={() => chooseSource('historical')}>
+            Histórico de Control de pagos · 2026
+          </button>}
+          <button type="button" className="button button-secondary" onClick={() => open('simulator')}>
+            <Calculator size={16} /> Simular financiación
+          </button>
+        </div>
+      )}
+      {!historicalSource && <>
+        <button className="button button-secondary" onClick={()=>setShowPlant(!showPlant)} aria-expanded={showPlant}>Facturas, abonos y saldos de proveedores de Producción</button>
+        {showPlant && <PlantSuppliers/>}
+      </>}
+      {props.historicalPaymentsError && <Notice warning>
+        <AlertTriangle size={17} /><p>{props.historicalPaymentsError}</p>
+      </Notice>}
       {!historicalSource && (dialog?.kind === 'simulator' ? (
         <SimulatorModal notify={props.notify} onClose={() => setDialog(null)} />
       ) : dialog?.kind === 'detail' ? (
