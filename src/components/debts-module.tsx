@@ -36,7 +36,7 @@ import {
   type State,
   type Support,
 } from '@/lib/finance';
-import { invoiceKey, pendingAgenda } from '@/lib/debts/pending-agenda';
+import { monthlyPayables } from '@/lib/debts/monthly-payables';
 import * as debtDomain from '@/lib/debts';
 import type { HistoricalPaymentsContext } from '@/lib/historical-payments';
 import { PublicWorkspace } from '@/lib/jornada-permissions';
@@ -357,20 +357,8 @@ export function DebtsModule(props: DebtsModuleProps) {
       ...(props.location === 'all' ? {} : { locationId: props.location }),
     })
     .filter((row) => inScope(row.locationId));
-  const templates = module.recurringTemplates.filter((row) => inScope(row.locationId));
-  const templateIds = new Set(templates.map((row) => row.id));
-  const cutoff = debtDomain.debtMonthBounds(month).endDate;
-  const bills = module.recurringBills.filter(row => templateIds.has(row.templateId) &&
-    row.receivedDate <= cutoff && row.invoiceDate <= cutoff && row.dueDate <= cutoff);
-  const outstanding = bills.filter(b => debtDomain.getRecurringBillBalance(props.state, b.id, cutoff) !== '0.00');
-  const scopedDebts = props.state.debts.filter(d => inScope(d.locationId) && d.startDate <= cutoff);
-  const documented = new Set(scopedDebts.map(d => invoiceKey(d.locationId, d.creditor, d.supplierInvoice)));
-  for (const bill of bills) {
-    const template = templates.find(t => t.id === bill.templateId)!;
-    documented.add(invoiceKey(template.locationId, template.creditor, bill.reference));
-  }
-  const agendaRows = category === 'recurring' ? pendingAgenda(props.state, cutoff, inScope, documented) : [];
-  const pending = agendaRows.filter(row => row.remaining !== '0.00');
+  const { rows, bills, cutoff, outstanding, agendaRows, pending, recurring, total } =
+    monthlyPayables(props.state, month, inScope);
   const writable = permitted(props);
   const filtered = debts.filter((debt) =>
     `${debt.creditor} ${module.obligations.find((row) => row.debtId === debt.id)?.documentReference ?? debt.supplierInvoice ?? ''}`
@@ -406,7 +394,7 @@ export function DebtsModule(props: DebtsModuleProps) {
         );
   const capital =
     category === 'recurring'
-      ? add(...pending.map(row => row.remaining), ...outstanding.map(bill => debtDomain.getRecurringBillBalance(props.state, bill.id, cutoff)))
+      ? recurring
       : add(...debts.map((debt) => getDebtBalance(props.state, debt.id)));
   const open = (kind: DebtDialog['kind'], debtId?: string, entityId?: string) =>
     setDialog({ kind, debtId, entityId });
@@ -427,24 +415,25 @@ export function DebtsModule(props: DebtsModuleProps) {
           </button>
         </div>
       )}
-      <div className="debts-layout">
-        <nav className="debts-selector" aria-label="Categoría de deudas">
-          <span>Obligaciones</span>
+      <div className="debts-layout" style={{gridTemplateColumns:'minmax(0, 1fr)',display:'grid',gap:14}}>
+        <nav aria-label="Categoría de deudas" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:8}}>
           {CATEGORIES.map(({ id, label, description, icon: Icon }) => (
             <button
               key={id}
               type="button"
+              className={id === category ? 'button button-primary' : 'button button-secondary'}
+              style={{height:'auto',minHeight:56,justifyContent:'flex-start',padding:'12px 14px',textAlign:'left',whiteSpace:'normal'}}
               aria-pressed={id === category}
               onClick={() => {
                 setCategory(id);
-                if (id === 'recurring') setTab('portfolio');
+                setTab('portfolio');
                 setSearch('');
               }}
             >
               <Icon size={20} />
               <span>
                 <strong>{historicalSource ? HISTORICAL_CATEGORIES[id].label : label}</strong>
-                <small>{historicalSource ? HISTORICAL_CATEGORIES[id].description : description}</small>
+                <small style={{display:'block',marginTop:4,opacity:0.85,fontWeight:400}}>{historicalSource ? HISTORICAL_CATEGORIES[id].description : description}</small>
               </span>
             </button>
           ))}
@@ -477,7 +466,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 }}
               >
                 <Icon size={15} />
-                {label}
+                {id === 'portfolio' && category === 'recurring' && !historicalSource ? 'Pendientes del mes' : label}
               </button>
             ))}
           </div>
@@ -514,7 +503,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                       : 'Expedientes documentales, planes oficiales, pagos y conciliación por acreedor.'}
                 </p>
               </div>
-              <Field label="Período de revisión">
+              <Field label="Mes de corte">
                 <input
                   type="month"
                   max={todayBogota().slice(0, 7)}
@@ -541,8 +530,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                   />
                   {category === 'recurring' ? (
                     <Summary label="Total por pagar al corte"
-                      amount={formatCOP(add(capital, ...scopedDebts.map(d =>
-                        debtDomain.getDebtModulePrincipalBalance(props.state, d.id, cutoff))))}
+                      amount={formatCOP(total)}
                       note="Capital de entidades, inversionistas y proveedores más recurrentes pendientes" />
                   ) : (<Summary label="Próximos y vencidos" amount={String(upcoming.length)}
                     note="Agenda documental, sin cuotas simuladas" />)}
@@ -592,22 +580,25 @@ export function DebtsModule(props: DebtsModuleProps) {
                 )}
                 {category === 'recurring' ? (
                   <>
-                    <Card title="Agenda financiera" description={`Vencimientos hasta el ${cutoff}. Los abonos se vinculan en Agenda financiera. Las facturas ya documentadas en Deudas se cuentan allí.`}>
-                      {pending.length ? <div className="debts-table-wrap">
+                    <Card title="Agenda financiera y recibos" description={`Vencimientos hasta el ${cutoff} · Incluye saldos de meses anteriores.`}>
+                      {rows.length ? <div className="debts-table-wrap">
                         <table className="debts-table">
                           <thead><tr><th>Obligación</th><th>Acreedor</th><th>Vencimiento</th><th>Valor</th><th>Abonos</th><th>Pendiente</th></tr></thead>
-                          <tbody>{pending.map(row => <tr key={row.id}>
-                            <td>{row.concept}<small>{row.invoiceNumber || row.reference}</small></td>
+                          <tbody>{rows.map(row => <tr key={row.source + row.id}>
+                            <td>{row.concept}<small>{row.source} · {row.reference}</small></td>
                             <td>{row.party}</td><td>{row.due}</td>
                             <td>{formatCOP(row.amount)}</td><td>{formatCOP(row.applied)}</td>
                             <td className="debts-number">{formatCOP(row.remaining)}</td>
                           </tr>)}</tbody>
+                          <tfoot><tr><th colSpan={5}>Total recurrente pendiente</th><th>{formatCOP(recurring)}</th></tr></tfoot>
                         </table>
-                      </div> : <p>Sin obligaciones recurrentes pendientes en Agenda financiera.</p>}
+                      </div> : <p>Sin obligaciones recurrentes pendientes en Agenda financiera. Revisa el mes y la sede o registra una obligación en <a href="#agenda">Agenda financiera</a>.</p>}
                     </Card>
+                    <details className="debts-card"><summary style={{cursor:'pointer'}}>Gestionar recibos, conceptos y comprobantes</summary>
                     <RecurringPortfolio {...props} cutoff={cutoff} pendingBills={new Set(outstanding.map(b => b.id))}
                       onTemplate={() => open('template')} onBill={() => open('bill')}
                       onPayment={(billId) => open('bill_payment', undefined, billId)} />
+                    </details>
                   </>
                 ) : (
                   <>
@@ -740,7 +731,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                 {category === 'recurring' ? (
                   <Empty
                     title="Los recibos se confirman cada mes"
-                    description="Las obligaciones de servicios, arriendo y otros conceptos se documentan en Cartera y fichas. Las cuotas de entidades e inversionistas aparecen desde sus propios planes, sin plantillas duplicadas."
+                    description="Las obligaciones de servicios, arriendo y otros conceptos se documentan en Pendientes del mes. Las cuotas de entidades e inversionistas aparecen desde sus propios planes, sin plantillas duplicadas."
                     action={
                       <button className="button button-secondary" onClick={() => setTab('portfolio')}>
                         Revisar recibos
