@@ -68,7 +68,7 @@ test('Deudas starts with four empty categories and accessible tabs without creat
     'Entidades financieras',
     'Inversionistas',
     'Proveedores',
-    'Control de pagos',
+    'Obligaciones pendientes',
     'Cartera y fichas',
     'ORIGEN y planes',
     'Pagos y conciliación',
