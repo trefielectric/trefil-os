@@ -7,7 +7,7 @@ import { decisionLabels, type Decision, type Employee } from "@/lib/payroll/ui-t
 import styles from "./payroll-module.module.css";
 
 export function Panel({ title, detail, actions, children }: { title: string; detail?: string; actions?: ReactNode; children: ReactNode }) {
-  return <section className={styles.panel}>
+  return <section className={`${styles.panel} module-card`}>
     <header className={styles.panelHeader}>
       <div><h2>{title}</h2>{detail && <p className={styles.subtle}>{detail}</p>}</div>
       <div className={styles.actions}>{actions}</div>
@@ -30,7 +30,7 @@ export function EmptyLine({ children }: { children: ReactNode }) {
 }
 
 export function Summary({ items }: { items: { label: string; value: ReactNode; detail?: ReactNode }[] }) {
-  return <dl className={styles.summary}>{items.map(item => <div key={item.label}>
+  return <dl className={`${styles.summary} module-summary`}>{items.map(item => <div key={item.label}>
     <dt>{item.label}</dt><dd>{item.value}</dd>{item.detail && <small>{item.detail}</small>}
   </div>)}</dl>;
 }

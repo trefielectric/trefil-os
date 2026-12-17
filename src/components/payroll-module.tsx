@@ -168,7 +168,6 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
     <section className={styles.root} aria-label="Módulo de Nómina">
       <header className={styles.pageHeading}>
         <div>
-          <h1>Nómina</h1>
           <p>Colaboradores, liquidación y conciliación de pagos.</p>
         </div>
         <button
@@ -192,7 +191,7 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
       </header>
       {data && periodProps ? (
         <>
-          <nav className={styles.tabs} aria-label="Secciones de Nómina">
+          <nav className={`${styles.tabs} module-tabs`} aria-label="Secciones de Nómina">
             {tabs.map(({ id, label, Icon }) => (
               <button
                 key={id}

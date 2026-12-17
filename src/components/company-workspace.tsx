@@ -58,12 +58,12 @@ export function CompanyWorkspace({
   }, [cash, retry]);
   const title = (
     {
-      overview: "Actividad de la empresa",
+      overview: "Resumen general",
       sales: "Ventas",
       inventory: "Inventarios",
       accounts: "Manejo de caja",
       transactions: "Movimientos de Caja",
-      reports: "Informes de Caja",
+      reports: "Informes",
     } as Partial<Record<View, string>>
   )[view];
   const historyPanel = cash ? (

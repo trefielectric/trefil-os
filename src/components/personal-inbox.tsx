@@ -104,7 +104,7 @@ export function PersonalInbox({
   return (
     <div className="cw">
       <div className="cw-actions">
-        <h1>Notificaciones · {count} sin leer</h1>
+        <strong>{count} sin leer</strong>
         <button onClick={() => refresh()}>Actualizar</button>
       </div>
       {error && <p role="alert">{error}</p>}

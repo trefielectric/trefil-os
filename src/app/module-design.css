@@ -1,0 +1,165 @@
+/* Manejo de caja is the visual reference. Scope to workspaces, excluding print. */
+@media screen {
+  :is(#main-content, .plant-shell, .workforce-shell, .jrn-shell, .developer-shell, main.hub) {
+    --module-ink: #17354a;
+    --module-muted: #526a7b;
+    --module-action: #0b526c;
+    --module-edge: #dce5ec;
+    --module-shadow: 0 3px 12px #1b385509;
+    --module-pad: clamp(15px, 2vw, 22px);
+    --ink: var(--module-ink);
+    --muted: var(--module-muted);
+    --line: var(--module-edge);
+    color: var(--module-ink);
+    font-size: 14px;
+    line-height: 1.48;
+    min-width: 0;
+
+    & :is(.page-heading, .developer-hero, .plant-title, .workforce-heading, .jrn-title, .hub-head) {
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 26px;
+      border-bottom: 0;
+    }
+    & :is(.page-heading, .developer-hero, .plant-title, .workforce-heading, .jrn-title, .hub-head) h1 {
+      color: var(--module-ink);
+      font-size: clamp(26px, 3vw, 32px);
+      line-height: 1.2;
+      letter-spacing: -.04em;
+      font-weight: 650;
+      margin: 8px 0 7px;
+      overflow-wrap: anywhere;
+    }
+    & :is(.page-heading .eyebrow, .plant-title small, .developer-hero p, .workforce-eyebrow, .inventory-catalog-eyebrow) {
+      color: var(--module-muted);
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+    & :is(.panel, .stat-card, .account-card, .alert-card, .debt-card, .inventory-card,
+      .debts-card, .debts-summary-card, .sales-panel, .sales-metric, .agenda-panel,
+      .agenda-summary-strip > div, .inventory-summary-card, .inventory-catalog-panel,
+      .module-card, .module-summary > div, .hub-stats section, .hub-form,
+      .workforce-card, .jrn-card, .developer-connection, .plant-layout article, .plant-layout nav,
+      .plant-editor, .member-tasks-panel, .cash-statement-import-card) {
+      background: #fff;
+      border: 1px solid var(--module-edge);
+      border-radius: 16px;
+      box-shadow: var(--module-shadow);
+      min-width: 0;
+    }
+    & :is(.module-card, .workforce-card, .jrn-card, .plant-layout article, .hub-form,
+      .inventory-catalog-panel, .plant-editor, .sales-panel, .developer-connection) {
+      padding: var(--module-pad);
+    }
+    & :is(.panel-header, .agenda-panel > header, .debts-card-header, .inventory-card-header) {
+      padding: 16px var(--module-pad);
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    & :is(.panel-header, .agenda-panel, .sales-panel, .module-card, .plant-heading,
+      .debts-card-header, .debts-toolbar, .inventory-card-header, .inventory-catalog-heading,
+      .workforce-card-heading, .jrn-card, .hub) :is(h2,h3) {
+      font-size: 20px;
+      line-height: 1.25;
+      color: var(--module-ink);
+      letter-spacing: -.02em;
+      font-weight: 650;
+    }
+    & :is(.debts-card-header, .debts-toolbar, .inventory-card-header, .panel-header, .agenda-panel > header, .workforce-card-heading) p {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--module-muted);
+    }
+    & :is(.stat-card, .debts-summary-card, .inventory-summary-card, .sales-metric, .module-summary > div) {
+      padding: clamp(12px, 1.5vw, 18px);
+      overflow-wrap: anywhere;
+    }
+    & :is(.debts-summary-card, .inventory-summary-card, .sales-metric, .hub-stats) > strong,
+    & .metric-value {
+      font-size: clamp(17px, 1.7vw, 25px);
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+    & :is(.agenda-tabs, .sales-tabs, .debts-navigation, .inventory-navigation, .module-tabs,
+      .cash-module-nav, .developer-tabs, .workforce-tabs, .workforce-subtabs, .jrn-tabs) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      max-width: 100%;
+      overflow: visible;
+    }
+    & :is(.button-primary, .button-secondary, .jrn-primary, .inventory-catalog-create, .tab),
+    & :is(.agenda-tabs, .sales-tabs, .debts-navigation, .inventory-navigation, .module-tabs,
+      .cash-module-nav, .developer-tabs, .developer-client-tabs, .workforce-tabs, .workforce-subtabs,
+      .jrn-tabs, .jrn-actions, .inventory-catalog-tabs, .inventory-catalog-actions, .plant-layout nav,
+      .hub-actions, .hub-pages, .hub-filters, .reports-catalog, .plant-actions, .plant-heading, .plant-editor) > :is(button,a) {
+      min-height: 40px;
+      height: auto;
+      max-width: 100%;
+      padding: 9px 15px;
+      border: 1px solid #cbdbe5;
+      border-radius: 10px;
+      background: white;
+      color: #163c58;
+      font-size: 14px;
+      line-height: 1.48;
+      font-weight: 650;
+      white-space: normal;
+      box-shadow: none;
+      text-decoration: none;
+      &:hover:not(:disabled) { background: #e9f6f6; color: #15485a; }
+      &:is(.button-primary, .primary, .inventory-catalog-create, .jrn-primary, .active, .selected,
+        [aria-current="page"], [aria-pressed="true"], [aria-selected="true"]) {
+        background: var(--module-action);
+        color: white;
+        border-color: var(--module-action);
+        &:hover:not(:disabled) { background: #0d6479; color: white; }
+        & small { color: inherit; }
+      }
+    }
+    & .reports-catalog button.active > span { color: var(--module-action); background: white; }
+    & .reports-catalog button small { font-size: 12px; }
+    & .inventory-catalog-types button[aria-pressed="true"] {
+      box-shadow: inset 0 0 0 1px var(--module-action);
+      background: #edf6f8;
+      border-color: var(--module-action);
+    }
+    & :is(.field, .hub-form, .hub-filters, .plant-editor, .workforce-card, .module-card, .jrn-card, .reports-fields)
+      :is(input:not([type="checkbox"],[type="radio"],[type="hidden"],[type="range"],[type="color"]), select, textarea):not([aria-invalid="true"]) {
+      min-height: 44px;
+      max-width: 100%;
+      border: 1px solid #b8cad5;
+      border-radius: 9px;
+      background: white;
+      color: #14324a;
+      font-size: 16px;
+      padding: 10px 12px;
+    }
+    & :is(.data-table, .debts-table, .agenda-table, .hub table, .sales-panel table, .module-card table, .inventory-card table, .plant-layout table, .workforce-card table) {
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      & thead th { color: var(--module-muted); background: #f3f7fa; font-size: 12px; font-weight: 650; }
+      & :is(td,th) { padding: 12px 14px; border-bottom-color: #e1e9ef; }
+    }
+    & :focus-visible { outline: 3px solid #117c95; outline-offset: 2px; }
+    & .demo-bar { background: #edf6f8; margin-bottom: 16px; border-radius: 10px; flex-wrap: wrap; }
+    & .demo-bar, & .demo-bar :is(b,button), & .context-bar { font-size: 12px; color: var(--module-muted); }
+    & .plant-title > svg { background: #e9f6f6; color: var(--module-action); }
+  }
+  #main-content > .hub { padding-inline: 0 !important; background: transparent; }
+  #main-content .debts-navigation { padding: 14px; }
+  @media (max-width: 650px) {
+    #main-content :is(.agenda-tabs,.sales-tabs,.debts-navigation,.module-tabs,.cash-module-nav,.inventory-navigation) button {
+      flex: 1 1 135px;
+      justify-content: center;
+    }
+    #main-content :is(.debts-summary,.sales-stats,.inventory-summary,.agenda-summary-strip) {
+      grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr));
+    }
+  }
+}

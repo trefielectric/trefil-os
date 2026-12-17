@@ -477,8 +477,9 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
       <main className="workforce-main" aria-busy={busyDay}>
         <section className="workforce-heading">
           <div>
-            <p className="workforce-eyebrow">TREFIL ELECTRIC · EQUIPO</p>
-            <h1>{data.me.full_name}</h1>
+            <p className="workforce-eyebrow">TREFIELECTRIC · EMPRESA</p>
+            <h1>Equipo</h1>
+            <strong>{data.me.full_name}</strong>
             <p>
               {data.me.job_title} · {data.me.area}
             </p>

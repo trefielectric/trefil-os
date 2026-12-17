@@ -59,32 +59,7 @@ const navItems = [
   {id:'settings',label:'Configuración',icon:Settings},
   {id:'team',label:'Equipo',icon:Users},
 ] as const;
-const titles:Record<View,{title:string;subtitle:string}> = {
-  nomina:{title:'Nómina',subtitle:'Gestión de personal'},
-  notifications:{title:'Notificaciones',subtitle:'Actividad personal'},
-  agenda:{title:'Tus compromisos, siempre a tiempo.',subtitle:'Vencimientos, proveedores y pagos vinculados a Caja sin duplicar desembolsos.'},
-  sales:{title:'Cada venta, con su historia.',subtitle:'Clientes, cotizaciones, pedidos, facturación y cartera sin duplicar Caja ni Inventarios.'},
-  inventory:{title:'Inventarios',subtitle:'Cinco tipos de inventario, con sus ítems y bodegas.'},
-  overview:{title:'Tu operación, en perspectiva.',subtitle:'Cada cuenta, cada movimiento. El control empieza aquí.'},
-  transactions:{title:'Cada movimiento cuenta.',subtitle:'Registra, consulta y da trazabilidad al dinero de la empresa.'},
-  accounts:{title:'Tu dinero, en un solo lugar.',subtitle:'Saldos calculados desde el libro de tesorería.'},
-  debts:{title:'Obligaciones bajo control.',subtitle:'Entidades, inversionistas, proveedores y pagos recurrentes con una historia clara.'},
-  reports:{title:'La información, lista para decidir.',subtitle:'Vistas previas, exportaciones consistentes y una bitácora verificable.'},
-  alegra:{title:'Tu historia comercial, reunida.',subtitle:'Clientes, productos y facturas de Alegra conservados como una fuente histórica de solo lectura.'},
-  reconciliations:{title:'Las cuentas claras.',subtitle:'Contrasta el libro con los saldos de tus extractos.'},
-  approvals:{title:'Decisiones con respaldo.',subtitle:'Un segundo par de ojos para cada operación sensible.'},
-  alerts:{title:'Lo importante, a tiempo.',subtitle:'Detecta diferencias y resuelve pendientes con evidencia.'},
-  audit:{title:'Una historia verificable.',subtitle:'Quién hizo qué, cuándo y por qué.'},
-  settings:{title:'Una base para crecer.',subtitle:'Empresa, equipo, seguridad y continuidad de la operación.'},
-  team:{title:'Tu equipo, en un solo lugar.',subtitle:'Personas, contraseñas, permisos y horarios sin salir de Trefil OS.'},
-};
 
-const historicalTitles:Record<HistoricalCashView,{title:string;subtitle:string}> = {
-  overview:{title:'Resumen general',subtitle:'Indicadores y movimientos del histórico de Caja.'},
-  transactions:{title:'Movimientos',subtitle:'Consulta y filtra las referencias del libro histórico.'},
-  accounts:{title:'Manejo de caja',subtitle:'Saldos documentados por cuenta y archivos originales de Caja.'},
-  reports:{title:'Informes',subtitle:'Consulta el corte histórico de Caja por mes.'},
-};
 
 type PaymentsResult = { guest: boolean; snapshot: HistoricalPayments | null; error?: string };
 
@@ -277,7 +252,6 @@ export function FinanceApp() {
   const props:ViewProps={state,actor,location,mutate,notify};
   const hasAccounts=visibleAccounts(state,location).some(account=>account.active);
   const exportReport=()=>openCash('reports');
-  const heading=historicalView&&publicCashDashboard?historicalTitles[historicalView]:titles[view];
   const changeHistoricalMonth=(month:number)=>{
     setAllHistoricalMovements(month===0);
     if(month!==0)setHistoricalMonth(month);
@@ -328,13 +302,21 @@ export function FinanceApp() {
     </aside>
     <div className="main-shell">
       <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><MobileBrand/><strong>{navItems.find(i=>i.id===view)?.label}</strong></div><div className="topbar-actions">{!shared&&!publicCashDashboard&&<><div className="global-search"><Search size={16}/><input ref={searchRef} placeholder="Buscar movimientos…" aria-label="Buscar movimientos" value={search} onChange={e=>{setSearch(e.target.value);go('transactions');}}/><kbd>⌘ K</kbd></div><span className="topbar-separator"/><button className="notification-button icon-button" hidden={!allowed('alerts')} aria-label={'Ver '+(allowed('alerts')?openAlerts.length:0)+' alertas'} onClick={()=>go('alerts')}><Bell size={20}/>{allowed('alerts')&&openAlerts.length>0&&<i/>}</button></>}<span className="avatar avatar-small">TE</span></div></header>
-      <main id="main-content">
+      <main id="main-content" data-module={view}>
+        {!shared && <section className="page-heading">
+          <div>
+            <div className="eyebrow">TREFIELECTRIC · {guest ? 'VISTA PÚBLICA' : 'EMPRESA'}</div>
+            <h1>{navItems.find(i=>i.id===view)?.label ?? 'Movimientos de Caja'}</h1>
+          </div>
+          {view!=='nomina' && view!=='notifications' && view!=='debts' && (
+            <>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</>
+          )}
+        </section>}
         {view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
         {view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
-        {view!=='debts'&&<><section className="page-heading"><div><div className="eyebrow">{view==='team'?'ADMINISTRACIÓN':view==='inventory'||view==='sales'||view==='alegra'?'OPERACIÓN':'FINANZAS'} <span>/</span> {view==='overview'?'VISTA GENERAL':navItems.find(i=>i.id===view)?.label.toUpperCase()}</div><h1>{heading.title.replace(/\.$/,'')}<span className="heading-dot">.</span></h1><p>{guest&&view==='team'?'Directorio de la vista pública.':heading.subtitle}</p></div>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</section></>}
-        {view!=='team'&&!publicCashDashboard&&<div className="context-bar">{view==='debts'?<div className="context-date"><h1 style={{fontSize:22,margin:0}}>Deudas</h1><span>{guest?'Perfil público · Prueba':'Datos locales de este navegador'}</span></div>:<div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div>}<div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
+        {view!=='team'&&!publicCashDashboard&&<div className="context-bar">{view==='debts'?<div className="context-date"><span>{guest?'Perfil público · Prueba':'Datos locales de este navegador'}</span></div>:<div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div>}<div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
         {publicCashDashboard&&historicalWorkspace}
         {!guest&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.</p><a className="button button-primary" href={uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
         {view==='overview'&&!guest&&<><IntegratedSourcesPanel allowAlegra={capabilities.includes('alegra_read')} allowInventory={capabilities.includes('inventory_view')}/><Overview {...props} period={period} go={go} onDetail={setDetail}/></>}

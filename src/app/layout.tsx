@@ -3,6 +3,7 @@ import './globals.css';
 import './usuario/jornada.css';
 import { JornadaGate } from '@/components/jornada-gate';
 import './equipo/workforce.css';
+import './module-design.css';
 
 export const metadata: Metadata = {
   title: 'Trefil OS · Control financiero',

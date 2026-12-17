@@ -1225,7 +1225,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
       <div className="plant-title">
         {control ? <LockKeyhole /> : <Factory />}
         <div>
-          <small>MÓDULO {control ? "10" : "07"}</small>
+          <small>TREFIELECTRIC · EMPRESA</small>
           <h1>{control ? "Control Administrativo" : "Producción"}</h1>
         </div>
       </div>
