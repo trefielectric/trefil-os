@@ -94,7 +94,7 @@ const HISTORICAL_CATEGORIES = {
   entities: { id: 'lenders', label: 'Entidades y prestamistas', description: 'Saldos de préstamos según el corte' },
   investors: { id: 'investors', label: 'Inversionistas', description: 'Posiciones documentadas' },
   suppliers: { id: 'suppliers', label: 'Proveedores', description: 'Compras, abonos y saldos en los libros' },
-  recurring: { id: 'recurring', label: 'Control de pagos', description: 'Obligaciones y pagos según la fuente' },
+  recurring: { id: 'recurring', label: 'Pagos históricos', description: 'Obligaciones y pagos según la fuente' },
 } as const;
 const TABS: { id: DebtTab; label: string; icon: typeof Landmark }[] = [
   { id: 'portfolio', label: 'Cartera y fichas', icon: Wallet },
@@ -325,10 +325,10 @@ export function DebtsModule(props: DebtsModuleProps) {
   const [month, setMonth] = useState(todayBogota().slice(0, 7));
   const prefix = useId();
   const historical = props.historicalPayments;
-  const historicalSource = historical && (selectedSource ?? 'historical') === 'historical'
+  const historicalSource = historical && (selectedSource ?? (guest ? 'historical' : 'operation')) === 'historical'
     ? historical : null;
   const historicalMonth = historicalSource?.snapshot.months.find(row => row.month === historicalSource.month);
-  const category = selectedCategory ?? (historicalSource ? 'suppliers' : 'entities');
+  const category = selectedCategory ?? (historicalSource ? 'suppliers' : guest ? 'entities' : 'recurring');
   const visibleTabs = TABS.filter(({ id }) => historicalSource
     ? id !== 'integrations'
     : (id !== 'integrations' || props.integrations) && (id !== 'reports' || props.reports));
@@ -412,6 +412,8 @@ export function DebtsModule(props: DebtsModuleProps) {
     setDialog({ kind, debtId, entityId });
   function chooseSource(source: DebtSource) {
     setSelectedSource(source);
+    setCategory(source === 'operation' ? 'recurring' : 'suppliers');
+    setTab('portfolio');
     setDialog(null);
     setSearch('');
   }
@@ -443,7 +445,7 @@ export function DebtsModule(props: DebtsModuleProps) {
           </button>
           <button type="button" className={`button ${historicalSource ? 'button-secondary' : 'button-primary'}`}
             aria-pressed={!historicalSource} onClick={() => chooseSource('operation')}>
-            {guest ? 'Operación de prueba' : 'Operación local'}
+            Obligaciones pendientes · {guest ? 'Operación de prueba' : 'Operación local'}
           </button>
         </div>
       )}
@@ -477,6 +479,7 @@ export function DebtsModule(props: DebtsModuleProps) {
               aria-pressed={id === category}
               onClick={() => {
                 setCategory(id);
+                if (id === 'recurring') setTab('portfolio');
                 setSearch('');
               }}
             >

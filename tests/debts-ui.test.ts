@@ -78,7 +78,7 @@ test('Deudas starts with four empty categories and accessible tabs without creat
     'Integraciones',
   ])
     assert.ok(html.includes(label), label);
-  assert.match(html, /Todavía no hay obligaciones en esta categoría/);
+  assert.match(html, /Sin obligaciones recurrentes pendientes en Agenda financiera/);
   assert.match(html, /registro local|Registro local/);
   assert.match(html, /role="tablist"/);
   assert.match(html, /role="tabpanel"/);
@@ -119,6 +119,11 @@ test('the public Deudas tabs open the imported supplier totals without showing o
   const html = renderToStaticMarkup(createElement(PublicWorkspace.Provider, { value: true },
     createElement(DebtsModule, { ...props(state), historicalPayments }),
   ));
+  const signed = renderToStaticMarkup(createElement(PublicWorkspace.Provider, { value: false },
+    createElement(DebtsModule, { ...props(state), historicalPayments }),
+  ));
+  assert.match(signed, /Obligaciones recurrentes pendientes de pago al corte mensual/);
+  assert.match(signed, /Total por pagar al corte/);
   assert.match(html, /Fuente de obligaciones/);
   assert.match(html, /Histórico de Control de pagos · 2026/);
   assert.match(html, /role="tabpanel"[^>]*>[\s\S]*?>44</);
