@@ -326,7 +326,7 @@ export function DebtsModule(props: DebtsModuleProps) {
   const [month, setMonth] = useState(todayBogota().slice(0, 7));
   const prefix = useId();
   const historical = props.historicalPayments;
-  const historicalSource = historical && (selectedSource ?? (guest ? 'historical' : 'operation')) === 'historical'
+  const historicalSource = historical && (selectedSource ?? (guest && props.homeCategory !== 'suppliers' ? 'historical' : 'operation')) === 'historical'
     ? historical : null;
   const historicalMonth = historicalSource?.snapshot.months.find(row => row.month === historicalSource.month);
   const category = selectedCategory ?? props.homeCategory ?? (historicalSource ? 'suppliers' : guest ? 'entities' : 'recurring');
@@ -518,6 +518,7 @@ export function DebtsModule(props: DebtsModuleProps) {
             </div>
             {activeTab === 'portfolio' && (
               <>
+                {String(category)!=='suppliers' && <>
                 <div className="debts-summary">
                   <Summary
                     label={category === 'recurring' ? 'Recurrentes por pagar' : 'Capital pendiente'}
@@ -555,6 +556,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                     note={category === 'recurring' ? 'Incluye saldos de meses anteriores' : 'Los documentos ausentes no se presumen completos'}
                   />
                 </div>
+                </>}
                 {category === 'suppliers' && (
                   <SupplierDirectory month={month} endDate={cutoff}
                     {...props}
@@ -2942,7 +2944,7 @@ function SupplierDirectory(props: ViewProps & { month:string; endDate:string; on
         <h3>Compras por producto</h3>
         {products.size===0?<p>Sin partidas detalladas en este mes.</p>:<div className="debts-table-wrap"><table className="debts-table"><thead><tr><th>Producto y unidad</th><th>Cantidad</th><th>Total comprado</th></tr></thead><tbody>{Array.from(products,([k,v])=><tr key={k}><td>{k}</td><td>{num(v.qty)}</td><td>{cash(v.total)}</td></tr>)}</tbody></table></div>}
       </Card>
-      <Card
+      <details><summary style={{cursor:"pointer",padding:12}}>Directorio e historial de proveedores</summary><Card
         title="Directorio único de proveedores"
         description="La identificación y el nombre legal previenen terceros duplicados. Crear el proveedor no genera saldo ni una compra."
         action={
@@ -3004,7 +3006,7 @@ function SupplierDirectory(props: ViewProps & { month:string; endDate:string; on
           </p>
         )}
       </Card>
-      <SupplierAccountHistory {...props} />
+      <SupplierAccountHistory {...props} /></details>
     </>
   );
 }

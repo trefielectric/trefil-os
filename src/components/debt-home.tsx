@@ -18,7 +18,9 @@ function money(n:bigint){
  return (n<0n?'−$ ':'$ ')+number.format(v/100n)+(v%100n?','+String(v%100n).padStart(2,'0'):'');
 }
 export function DebtHome(props:DebtsModuleProps & {changeLocation:(id:string)=>void;sharedPanel?:React.ReactNode}){
- const [selected,select]=useState<Category|null>(null);
+ const [selected,setSelected]=useState<Category|null>(null);
+ const select=(key:Category|null)=>{setSelected(key);history.replaceState(null,'',key==='suppliers'?'#deudas/proveedores':'#deudas')};
+ useEffect(()=>{const navigate=()=>setSelected(location.hash==='#deudas/proveedores'?'suppliers':null);navigate();window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate)},[]);
  const [today,setToday]=useState(todayBogota);
  useEffect(()=>{const refresh=()=>setToday(todayBogota());const id=setInterval(refresh,60000);window.addEventListener('focus',refresh);return ()=>{clearInterval(id);window.removeEventListener('focus',refresh)}},[]);
  const locations=props.state.members.find(m=>m.active&&m.id===props.actor.id)?.locationIds??[];
@@ -51,6 +53,6 @@ export function DebtHome(props:DebtsModuleProps & {changeLocation:(id:string)=>v
     <select aria-label="Filtrar por sede" value={props.location} onChange={e=>props.changeLocation(e.target.value)}><option value="all">Todas las sedes</option>{props.state.locations.filter(l=>locations.includes(l.id)).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></footer>
   </div>
   {selected&&<DebtsModule key={selected} {...props} homeCategory={selected}/>}
-  {props.sharedPanel&&<details className="cw-card" style={{marginTop:16}} open={typeof window!=='undefined'&&window.location.hash.startsWith('#deudas/')}><summary style={{cursor:'pointer'}}>Programación y pagos · Caja compartida</summary>{props.sharedPanel}</details>}
+  {props.sharedPanel&&<details className="cw-card" style={{marginTop:16}} open={typeof window!=='undefined'&&window.location.hash!=='#deudas/proveedores'&&window.location.hash.startsWith('#deudas/')}><summary style={{cursor:'pointer'}}>Programación y pagos · Caja compartida</summary>{props.sharedPanel}</details>}
  </>;
 }

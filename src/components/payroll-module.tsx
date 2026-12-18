@@ -53,9 +53,13 @@ export function PayrollModule(props: ModuleProps) {
 
 function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
   const [tab, setTab] = useState<Tab>("overview");
+  const [creating,setCreating]=useState(false);
+  const startPeriod=()=>{setTab("salaries");setCreating(true)};
   const [leaveDate, at] = useState("");
   useEffect(() => {
     const route = () => {
+      setCreating(location.hash === "#nomina/nuevo-periodo");
+      if (location.hash === "#nomina/nuevo-periodo" || location.hash === "#nomina/liquidar") setTab("salaries");
       if (location.hash === "#nomina/permisos") setTab("leave");
     };
     route();
@@ -170,6 +174,7 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
         <div>
           <p>Colaboradores, liquidación y conciliación de pagos.</p>
         </div>
+        {data?.periods.can_calculate && tab!=="salaries" && <button type="button" className="button button-primary" onClick={startPeriod}>+ Nuevo periodo</button>}
         <button
           className="button button-secondary"
           onClick={() => setTab("obligations")}
@@ -264,6 +269,8 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
           {tab === "salaries" && (
             <>
               <CalculationPanel
+                creating={creating}
+                dismiss={()=>{setCreating(false);if(location.hash==="#nomina/nuevo-periodo") history.replaceState(null,"","#nomina/liquidar")}}
                 {...periodProps}
                 command={command}
                 openCash={openCash}

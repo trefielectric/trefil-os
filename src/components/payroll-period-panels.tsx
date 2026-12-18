@@ -50,7 +50,7 @@ function presetPeriod(today: string, frequency: PayrollFrequency): [string, stri
   return day <= 15 ? [`${prefix}-01`, `${prefix}-15`] : [`${prefix}-16`, `${prefix}-${monthEnd}`];
 }
 
-export function CalculationPanel({ data, periodId, selectPeriod, command, openCash }: PeriodProps & { command: PayrollAction; openCash?: () => void }) {
+export function CalculationPanel({ data, periodId, selectPeriod, command, openCash, creating, dismiss }: PeriodProps & { creating?:boolean; dismiss?:()=>void; command: PayrollAction; openCash?: () => void }) {
   const period = data.periods.find(item => item.id === periodId);
   const [action, setAction] = useState<"create" | "calculate" | "approve" | "close" | null>(null);
   const lines = data.lines.filter(line => line.period_id === periodId);
@@ -93,7 +93,7 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
         <td className="amount">{cop(line.net_before_fund)}</td><td className="amount">{cop(line.fund_deductions)}</td><td className="amount">{cop(line.net_pay)}</td>
       </tr>)}
     </Table>}
-    {action === "create" && <NewPeriod command={command} onClose={() => setAction(null)}/>}
+    {data.can_calculate && (action === "create" || creating) && <NewPeriod command={command} onClose={() => {setAction(null);dismiss?.()}}/>}
     {action && action !== "create" && period && <FormDialog title={actions[action].title} subtitle={periodRange(period)} onClose={() => setAction(null)} saveLabel={actions[action].title}
       onSave={() => command(action, { period_id: period.id }, actions[action].message)}>
       <p className={`full ${styles.info}`}>{actions[action].note} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
@@ -112,6 +112,10 @@ function NewPeriod({ command, onClose }: { command: PayrollAction; onClose: () =
       const [firstDay, lastDay] = frequency === "monthly" ? presetPeriod(`${month}-01`, frequency) : [starts, ends];
       return command("create", { starts_on: firstDay, ends_on: lastDay, periodicity: frequency, manual_benefits: form.has("manual_benefits"), basis_days: formValue(form, "basis_days") }, "Periodo creado.");
     }}>
+    <div className="full" style={{gridColumn:"1 / -1",background:"rgba(72,167,199,.12)",padding:16,borderRadius:12}}>
+      <label style={{display:"flex",gap:12,alignItems:"center",fontWeight:700,cursor:"pointer"}}><input style={{width:20,height:20,flexShrink:0,appearance:"auto"}} type="checkbox" name="manual_benefits"/> No incluir prestaciones de ley automáticamente</label>
+      <p>Para todos los colaboradores. Al calcular, podrás ingresar manualmente la prima, las cesantías y sus intereses con las bases de Nómina. Los campos vacíos se excluyen.</p>
+    </div>
     <Field label="Periodicidad"><select value={frequency} onChange={event => setFrequency(event.target.value as PayrollFrequency)}>
       {Object.entries(frequencyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></Field>
@@ -121,8 +125,7 @@ function NewPeriod({ command, onClose }: { command: PayrollAction; onClose: () =
     </>}
     <LabeledInput label="Días de base de cálculo" name="basis_days" type="number" min="0.01" max="30" step="0.01"
       hint="Opcional. Por defecto usa la base correspondiente al calendario del periodo."/>
-    <label className="full"><input type="checkbox" name="manual_benefits"/> No incluir prestaciones de ley automáticamente</label>
-    <p className="full">Aplica a todos los colaboradores. Al calcular podrás consultar las bases y registrar prima, cesantías e intereses por persona. Los campos vacíos se excluyen. Vacaciones y aportes siguen automáticos.</p>
+
   </FormDialog>;
 }
 
