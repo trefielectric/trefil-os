@@ -167,6 +167,9 @@ export interface PayrollInputs {
 export type PayrollFrequency = "semimonthly" | "monthly";
 export type PeriodStatus = "draft" | "calculated" | "approved" | "partial" | "paid" | "closed";
 export interface PayrollPeriod {
+  manual_benefits?: boolean;
+  calculated_at?: string;
+  benefit_entries?: Record<string,Record<string,string>>;
   id: string;
   starts_on: string;
   ends_on: string;
@@ -181,6 +184,7 @@ export interface PayrollPeriod {
 }
 
 export interface PayrollLine {
+  benefit_reference?: Record<string,{base:number;rate:number;suggested:number}>;
   id: string;
   period_id: string;
   employee_id: string;

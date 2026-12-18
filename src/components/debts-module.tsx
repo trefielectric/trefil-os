@@ -556,7 +556,7 @@ export function DebtsModule(props: DebtsModuleProps) {
                   />
                 </div>
                 {category === 'suppliers' && (
-                  <SupplierDirectory
+                  <SupplierDirectory month={month} endDate={cutoff}
                     {...props}
                     onCreate={() => open('supplier')}
                     onOrigin={() => open('supplier_origin')}
@@ -2892,7 +2892,7 @@ function CashPaymentLinkForm(props: DebtFormProps) {
   );
 }
 
-function SupplierDirectory(props: ViewProps & { onCreate: () => void; onOrigin: () => void }) {
+function SupplierDirectory(props: ViewProps & { month:string; endDate:string; onCreate: () => void; onOrigin: () => void }) {
   const module = debtDomain.getDebtModuleState(props.state);
   const member = props.state.members.find((row) => row.id === props.actor.id && row.active);
   const suppliers = module.suppliers.filter(
@@ -2900,8 +2900,48 @@ function SupplierDirectory(props: ViewProps & { onCreate: () => void; onOrigin: 
       member?.locationIds.includes(row.locationId) &&
       (props.location === 'all' || row.locationId === props.location),
   );
+  const [sheet,setSheet]=useState('');
+  const [filter,setFilter]=useState('');
+  const startDate=props.month+'-01';
+  const source=debtDomain.getDebtModuleReport(props.state,{startDate,endDate:props.endDate,category:'supplier'});
+  const accounts=suppliers.map(person=>{
+    const report=debtDomain.scopeDebtModuleReport(source,{category:'supplier',locationId:person.locationId,creditor:person.name});
+    const invoices=module.supplierInvoices.filter(f=>f.supplierId===person.id&&f.date>=startDate&&f.date<=props.endDate);
+    const items=invoices.flatMap(f=>f.lines.map(line=>({...line,invoice:f.invoiceReference,date:f.date})));
+    const kg=items.reduce((n,x)=>n+(x.unit==='kg'?Number(x.quantity):0),0);
+    return {person,items,kg,report,t:report.totals};
+  });
+  const current=accounts.find(a=>a.person.id===sheet);
+  const visible=accounts.filter(a=>[a.person.name,a.person.identification].join(' ').toLowerCase().includes(filter.toLowerCase()));
+  const products=new Map<string,{qty:number;total:bigint}>();
+  for(const a of current?[current]:visible)for(const x of a.items){
+    const k=x.description+' · '+x.unit;
+    const v=products.get(k)??{qty:0,total:0n};
+    products.set(k,{qty:v.qty+Number(x.quantity),total:v.total+toCents(x.totalValue)});
+  }
+  const num=(n:number)=>n.toLocaleString('es-CO',{maximumFractionDigits:4});
+  const cash=(n:bigint)=>formatCOP(fromCents(n));
   return (
     <>
+      <Card title={current?current.person.name:'Resumen mensual de proveedores'} description={'Corte '+props.endDate+' · Compras a crédito y abonos vinculados · COP'}>
+        <div className="debts-actions">
+          <select aria-label="Hoja de proveedor" value={current?.person.id??''} onChange={e=>setSheet(e.target.value)}><option value="">Resumen mensual</option>{accounts.map(a=><option key={a.person.id} value={a.person.id}>{a.person.name} · {a.person.identification}</option>)}</select>
+          {current?<button className="button button-secondary" onClick={()=>setSheet('')}>Volver al resumen</button>:<input placeholder="Buscar proveedor o NIT" value={filter} onChange={e=>setFilter(e.target.value)}/>}
+          {permitted(props)&&<button className="button button-primary" onClick={props.onCreate}>+ Nueva hoja</button>}
+        </div>
+        <div className="debts-table-wrap"><table className="debts-table"><thead><tr>{['Proveedor','Categorías','Kg','Saldo anterior','Nuevas obligaciones','Abonos de capital','Chatarra y devoluciones','Saldo mes siguiente'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+          {(current?[current]:visible).map(({person,items,kg,t})=><tr key={person.id}><td><button className="button button-secondary" onClick={()=>setSheet(person.id)}>{person.name}</button><small>{person.identification}</small></td><td>{[...new Set(items.map(x=>x.category))].join(', ')||'—'}</td><td>{num(kg)}</td><td>{formatCOP(t.openingBalance)}</td><td>{formatCOP(t.newObligations)}</td><td>{formatCOP(t.principalPaid)}</td><td>{cash(toCents(t.noncashScrap)+toCents(t.acceptedReturns))}</td><td><strong>{formatCOP(t.closingBalance)}</strong></td></tr>)}
+        </tbody></table></div>
+        {current&&<>
+        <h3>Compras</h3><div className="debts-table-wrap"><table className="debts-table"><thead><tr>{['Fecha','Factura','Descripción','Cantidad','Precio unidad','Total'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+        {current.items.map((x,j)=><tr key={j}><td>{x.date}</td><td>{x.invoice}</td><td>{x.description}</td><td>{x.quantity} {x.unit}</td><td>{formatCOP(x.unitPrice)}</td><td>{formatCOP(x.totalValue)}</td></tr>)}
+        </tbody></table></div>
+        <h3>Abonos y cruces</h3><div className="debts-table-wrap"><table className="debts-table"><thead><tr>{['Fecha','Factura','Método','Referencia','Valor'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+        {current.report.movements.filter(m=>['cash_payment','scrap_offset','accepted_return'].includes(m.kind)).map(m=><tr key={m.id}><td>{m.date}</td><td>{m.documentReference}</td><td>{m.kind==='cash_payment'?'Manejo de caja':m.kind==='scrap_offset'?'Chatarra':'Devolución'}</td><td>{m.sourceReference}</td><td>{formatCOP(m.total)}</td></tr>)}
+        </tbody></table></div></>}
+        <h3>Compras por producto</h3>
+        {products.size===0?<p>Sin partidas detalladas en este mes.</p>:<div className="debts-table-wrap"><table className="debts-table"><thead><tr><th>Producto y unidad</th><th>Cantidad</th><th>Total comprado</th></tr></thead><tbody>{Array.from(products,([k,v])=><tr key={k}><td>{k}</td><td>{num(v.qty)}</td><td>{cash(v.total)}</td></tr>)}</tbody></table></div>}
+      </Card>
       <Card
         title="Directorio único de proveedores"
         description="La identificación y el nombre legal previenen terceros duplicados. Crear el proveedor no genera saldo ni una compra."

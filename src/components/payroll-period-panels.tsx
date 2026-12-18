@@ -79,6 +79,7 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
             <button className="button button-secondary" onClick={() => setAction("close")}>Cerrar periodo</button>}
         </div>
       </div>
+      {period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
       {period && lines.length > 0 && <PayrollTotals period={period} lines={lines} items={items} payments={payments}/>}
       {period && approved(period) && <p className={styles.subtle}>Aprobada el {formatDate(period.approved_at)} por {period.approved_by_name ?? period.approved_by ?? "usuario autorizado"}.</p>}
       {Boolean(period?.pending_events) && <p className={styles.info} role="status">{period?.pending_events} novedades por decidir antes de aprobar.</p>}
@@ -95,7 +96,7 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
     {action === "create" && <NewPeriod command={command} onClose={() => setAction(null)}/>}
     {action && action !== "create" && period && <FormDialog title={actions[action].title} subtitle={periodRange(period)} onClose={() => setAction(null)} saveLabel={actions[action].title}
       onSave={() => command(action, { period_id: period.id }, actions[action].message)}>
-      <p className={`full ${styles.info}`}>{actions[action].note}</p>
+      <p className={`full ${styles.info}`}>{actions[action].note} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
     </FormDialog>}
   </Panel>;
 }
@@ -109,7 +110,7 @@ function NewPeriod({ command, onClose }: { command: PayrollAction; onClose: () =
   return <FormDialog title="Nuevo periodo de nómina" onClose={onClose}
     onSave={form => {
       const [firstDay, lastDay] = frequency === "monthly" ? presetPeriod(`${month}-01`, frequency) : [starts, ends];
-      return command("create", { starts_on: firstDay, ends_on: lastDay, periodicity: frequency, basis_days: formValue(form, "basis_days") }, "Periodo creado.");
+      return command("create", { starts_on: firstDay, ends_on: lastDay, periodicity: frequency, manual_benefits: form.has("manual_benefits"), basis_days: formValue(form, "basis_days") }, "Periodo creado.");
     }}>
     <Field label="Periodicidad"><select value={frequency} onChange={event => setFrequency(event.target.value as PayrollFrequency)}>
       {Object.entries(frequencyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -120,6 +121,8 @@ function NewPeriod({ command, onClose }: { command: PayrollAction; onClose: () =
     </>}
     <LabeledInput label="Días de base de cálculo" name="basis_days" type="number" min="0.01" max="30" step="0.01"
       hint="Opcional. Por defecto usa la base correspondiente al calendario del periodo."/>
+    <label className="full"><input type="checkbox" name="manual_benefits"/> No incluir prestaciones de ley automáticamente</label>
+    <p className="full">Aplica a todos los colaboradores. Al calcular podrás consultar las bases y registrar prima, cesantías e intereses por persona. Los campos vacíos se excluyen. Vacaciones y aportes siguen automáticos.</p>
   </FormDialog>;
 }
 
@@ -320,4 +323,24 @@ export function TerminationBalances({ inputs, data, openCash }: { inputs: Payrol
       })}
     </Table> : <EmptyLine>Sin colaboradores con fecha de retiro registrada.</EmptyLine>}
   </Panel>;
+}
+
+function BenefitEditor({period,lines,command,editable}:{period:PayrollPeriod;lines:PayrollLine[];command:PayrollAction;editable:boolean}){
+ const [open,setOpen]=useState(false);
+ const codes=["bonus","severance","severance_interest"];
+ const labels=["Prima","Cesantías","Intereses sobre cesantías"];
+ const entries=period.benefit_entries??{};
+ return <div className={styles.stack}><strong>Prestaciones manuales · todos los colaboradores</strong>
+ {!lines.length?<p>Selecciona Calcular para obtener las bases. Los valores de referencia no se incluyen automáticamente.</p>:<>
+ <Table columns={["Colaborador",...labels]}>{lines.map(l=><tr key={l.id}><td>{l.employee_name}</td>{codes.map(c=><td key={c}>{entries[l.employee_id]?.[c]?cop(entries[l.employee_id][c]):"Excluida"}<small>Referencia {cop(l.benefit_reference?.[c]?.suggested)}</small></td>)}</tr>)}</Table>
+ {editable&&<button className="button button-secondary" onClick={()=>setOpen(true)}>Ingresar valores manuales</button>}
+ {open&&<FormDialog title="Prestaciones por colaborador" subtitle="En blanco se excluye el concepto. Los valores están en COP." saveLabel="Guardar y recalcular" onClose={()=>setOpen(false)} onSave={async form=>{
+ const values:Record<string,Record<string,string>>={};
+ for(const l of lines){const row:Record<string,string>={};for(const c of codes){const v=String(form.get(l.id+c)??"");if(v)row[c]=v;}values[l.employee_id]=row;}
+ await command("calculate",{period_id:period.id,version:period.calculated_at,benefit_entries:values},"Prestaciones guardadas y nómina recalculada.");
+ }}>
+ {lines.map(l=><fieldset key={l.id} className="full"><legend>{l.employee_name}</legend>{codes.map((c,i)=>{const r=l.benefit_reference?.[c];return <LabeledInput key={c} label={labels[i]} name={l.id+c} type="number" min="0" step="0.01" defaultValue={entries[l.employee_id]?.[c]??""} hint={"Base "+cop(r?.base)+" · "+r?.rate+" % · Referencia "+cop(r?.suggested)}/>})}</fieldset>)}
+ </FormDialog>}
+ </>}
+ </div>
 }
