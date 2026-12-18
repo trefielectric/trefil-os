@@ -1,5 +1,6 @@
 "use client";
 
+import {Quincena} from "./quincena";
 import {SalaryDraft,needsDraft} from "./salary-draft";
 import type {Planner} from "./payroll-planner";
 import { useState } from "react";
@@ -55,6 +56,7 @@ function presetPeriod(today: string, frequency: PayrollFrequency): [string, stri
 export function CalculationPanel({ data, periodId, selectPeriod, command, openCash, creating, dismiss, inputs, intake }: PeriodProps & {inputs:PayrollInputs;intake:Planner["intake"]; creating?:boolean; dismiss?:()=>void; command: PayrollAction; openCash?: () => void }) {
   const period = data.periods.find(item => item.id === periodId);
   const [draftId,setDraftId]=useState("");
+  const sheet=period?.status==="draft"&&period.periodicity==="semimonthly"&&data.can_calculate;
   const basic=period?.status==="draft"&&data.can_calculate&&needsDraft({period,inputs,intake});
   const extraDraft=period?.status==="draft"&&data.can_calculate&&!basic&&intake.some(r=>!r.employee_id);
   const [action, setAction] = useState<"create" | "calculate" | "approve" | "close" | null>(null);
@@ -74,8 +76,8 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
         <PeriodSelect data={data} periodId={periodId} selectPeriod={selectPeriod}/>
         {period && <PeriodBadge period={period}/>}
         <div className={styles.actions}>
-          {period && extraDraft && <button className="button button-secondary" onClick={()=>setDraftId(period.id)}>Borrador con precargados</button>}
-          {period && data.can_calculate && ["draft", "calculated"].includes(period.status) &&
+          {period && !sheet && extraDraft && <button className="button button-secondary" onClick={()=>setDraftId(period.id)}>Borrador con precargados</button>}
+          {period && !(sheet&&basic) && data.can_calculate && ["draft", "calculated"].includes(period.status) &&
             <button className="button button-secondary" onClick={() => basic?setDraftId(period.id):setAction("calculate")}><Calculator size={15}/>{period.status === "calculated" ? "Recalcular" : "Calcular"}</button>}
           {period?.status === "calculated" && data.can_approve &&
             <button className="button button-primary" disabled={Boolean(period.pending_events)} onClick={() => setAction("approve")}><Check size={15}/>Aprobar</button>}
@@ -85,12 +87,13 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
             <button className="button button-secondary" onClick={() => setAction("close")}>Cerrar periodo</button>}
         </div>
       </div>
-      {period && (basic||extraDraft) && (draftId===period.id || Boolean((period as PayrollPeriod & {draft_revision?:number}).draft_revision)) && <SalaryDraft key={period.id} period={period} inputs={inputs} intake={intake} command={command}/>}
-      {!basic && period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
+      {period && sheet && <Quincena key={period.id+":"+((period as PayrollPeriod & {draft_revision?:number}).draft_revision??0)} period={period} inputs={inputs} intake={intake} command={command}/>}
+      {period && !sheet && (basic||extraDraft) && (draftId===period.id || Boolean((period as PayrollPeriod & {draft_revision?:number}).draft_revision)) && <SalaryDraft key={period.id} period={period} inputs={inputs} intake={intake} command={command}/>}
+      {!sheet && !basic && period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
       {period && lines.length > 0 && <PayrollTotals period={period} lines={lines} items={items} payments={payments}/>}
       {period && approved(period) && <p className={styles.subtle}>Aprobada el {formatDate(period.approved_at)} por {period.approved_by_name ?? period.approved_by ?? "usuario autorizado"}.</p>}
       {Boolean(period?.pending_events) && <p className={styles.info} role="status">{period?.pending_events} novedades por decidir antes de aprobar.</p>}
-      {period && !basic && period.status === "draft" && <p className={styles.subtle}>Calcula el periodo para revisar devengados, deducciones y costos.</p>}
+      {period && !sheet && !basic && period.status === "draft" && <p className={styles.subtle}>Calcula el periodo para revisar devengados, deducciones y costos.</p>}
     </div>
     {period && lines.length > 0 && <Table columns={["Colaborador", "Departamento / cargo", "Devengado", "Deducción empresa", "Neto antes del fondo", "Fondetrefil", "Neto final"]}>
       {lines.map(line => <tr key={line.id}>
@@ -103,7 +106,7 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
     {data.can_calculate && (action === "create" || creating) && <NewPeriod command={command} onClose={() => {setAction(null);dismiss?.()}}/>}
     {action && action !== "create" && period && <FormDialog title={actions[action].title} subtitle={periodRange(period)} onClose={() => setAction(null)} saveLabel={actions[action].title}
       onSave={() => command(action, { period_id: period.id }, actions[action].message)}>
-      <p className={`full ${styles.info}`}>{actions[action].note} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
+      <p className={`full ${styles.info}`}>{actions[action].note} {sheet && action==="calculate" && "Este cálculo formal usa novedades aprobadas. No incorpora los cambios del borrador quincenal."} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
     </FormDialog>}
   </Panel>;
 }
@@ -131,7 +134,7 @@ function NewPeriod({ command, onClose }: { command: PayrollAction; onClose: () =
       <LabeledInput label="Fecha final" type="date" min={starts} value={ends} onChange={event => setEnds(event.target.value)} required/>
     </>}
     <LabeledInput label="Días de base de cálculo" name="basis_days" type="number" min="0.01" max="30" step="0.01"
-      hint="Opcional. Por defecto usa la base correspondiente al calendario del periodo."/>
+      hint="Base para la liquidación formal. En la planilla quincenal se usa medio salario."/>
 
   </FormDialog>;
 }
