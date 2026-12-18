@@ -1,5 +1,7 @@
 "use client";
 
+import {SalaryDraft,needsDraft} from "./salary-draft";
+import type {Planner} from "./payroll-planner";
 import { useState } from "react";
 import { ArrowRight, Calculator, Check, Download, FileText, Plus } from "lucide-react";
 import { Badge, Field } from "./ui";
@@ -50,8 +52,11 @@ function presetPeriod(today: string, frequency: PayrollFrequency): [string, stri
   return day <= 15 ? [`${prefix}-01`, `${prefix}-15`] : [`${prefix}-16`, `${prefix}-${monthEnd}`];
 }
 
-export function CalculationPanel({ data, periodId, selectPeriod, command, openCash, creating, dismiss }: PeriodProps & { creating?:boolean; dismiss?:()=>void; command: PayrollAction; openCash?: () => void }) {
+export function CalculationPanel({ data, periodId, selectPeriod, command, openCash, creating, dismiss, inputs, intake }: PeriodProps & {inputs:PayrollInputs;intake:Planner["intake"]; creating?:boolean; dismiss?:()=>void; command: PayrollAction; openCash?: () => void }) {
   const period = data.periods.find(item => item.id === periodId);
+  const [draftId,setDraftId]=useState("");
+  const basic=period?.status==="draft"&&data.can_calculate&&needsDraft({period,inputs,intake});
+  const extraDraft=period?.status==="draft"&&data.can_calculate&&!basic&&intake.some(r=>!r.employee_id);
   const [action, setAction] = useState<"create" | "calculate" | "approve" | "close" | null>(null);
   const lines = data.lines.filter(line => line.period_id === periodId);
   const itemsForPeriod = new Set(lines.map(line => line.id));
@@ -69,8 +74,9 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
         <PeriodSelect data={data} periodId={periodId} selectPeriod={selectPeriod}/>
         {period && <PeriodBadge period={period}/>}
         <div className={styles.actions}>
+          {period && extraDraft && <button className="button button-secondary" onClick={()=>setDraftId(period.id)}>Borrador con precargados</button>}
           {period && data.can_calculate && ["draft", "calculated"].includes(period.status) &&
-            <button className="button button-secondary" onClick={() => setAction("calculate")}><Calculator size={15}/>{period.status === "calculated" ? "Recalcular" : "Calcular"}</button>}
+            <button className="button button-secondary" onClick={() => basic?setDraftId(period.id):setAction("calculate")}><Calculator size={15}/>{period.status === "calculated" ? "Recalcular" : "Calcular"}</button>}
           {period?.status === "calculated" && data.can_approve &&
             <button className="button button-primary" disabled={Boolean(period.pending_events)} onClick={() => setAction("approve")}><Check size={15}/>Aprobar</button>}
           {period && approved(period) && period.status !== "closed" && openCash &&
@@ -79,11 +85,12 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
             <button className="button button-secondary" onClick={() => setAction("close")}>Cerrar periodo</button>}
         </div>
       </div>
-      {period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
+      {period && (basic||extraDraft) && (draftId===period.id || Boolean((period as PayrollPeriod & {draft_revision?:number}).draft_revision)) && <SalaryDraft key={period.id} period={period} inputs={inputs} intake={intake} command={command}/>}
+      {!basic && period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
       {period && lines.length > 0 && <PayrollTotals period={period} lines={lines} items={items} payments={payments}/>}
       {period && approved(period) && <p className={styles.subtle}>Aprobada el {formatDate(period.approved_at)} por {period.approved_by_name ?? period.approved_by ?? "usuario autorizado"}.</p>}
       {Boolean(period?.pending_events) && <p className={styles.info} role="status">{period?.pending_events} novedades por decidir antes de aprobar.</p>}
-      {period && period.status === "draft" && <p className={styles.subtle}>Calcula el periodo para revisar devengados, deducciones y costos.</p>}
+      {period && !basic && period.status === "draft" && <p className={styles.subtle}>Calcula el periodo para revisar devengados, deducciones y costos.</p>}
     </div>
     {period && lines.length > 0 && <Table columns={["Colaborador", "Departamento / cargo", "Devengado", "Deducción empresa", "Neto antes del fondo", "Fondetrefil", "Neto final"]}>
       {lines.map(line => <tr key={line.id}>

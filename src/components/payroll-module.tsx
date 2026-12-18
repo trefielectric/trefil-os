@@ -268,7 +268,7 @@ function PayrollWorkspace({ client, organizationId, openCash }: ModuleProps) {
           )}
           {tab === "salaries" && (
             <>
-              <CalculationPanel
+              <CalculationPanel inputs={data.inputs} intake={data.planner.intake}
                 creating={creating}
                 dismiss={()=>{setCreating(false);if(location.hash==="#nomina/nuevo-periodo") history.replaceState(null,"","#nomina/liquidar")}}
                 {...periodProps}
