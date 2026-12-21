@@ -1,4 +1,5 @@
 "use client";
+import {InvestorFields} from './portfolio';
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { getSupabaseClient } from "@/lib/supabase/client";
 import {
@@ -128,7 +129,12 @@ async function rpc(
 ): Promise<Book> {
   const client = getSupabaseClient();
   if (!client) throw Error("Conexión a Caja no disponible.");
-  const { data, error } = await client.rpc("trefil_daily_cash", {
+  if(action==="move"&&body.investor==="on"){
+ if(body.mode==="Cuota fija"&&!Number(body.quota))throw Error("Indica la cuota acordada.");
+ const {data,error}=await client.rpc('trefil_portfolio',{p:{op:'create',kind:'investor',cash:body,date:day,ref:body.agreement,identity:body.identity,signed:body.signed,rate:body.rate,term:body.term,mode:body.mode,quota:body.quota,insurance:body.insurance,due:body.firstDue}});
+ if(error)throw Error(error.message);return data;
+ }
+ const { data, error } = await client.rpc("trefil_daily_cash", {
     p_day: day,
     p_action: action,
     p_data: body,
@@ -166,7 +172,7 @@ export function DailyCash() {
       if (!location.hash.startsWith("#caja")) return;
       reset();
       L("");
-      if (action === "movimientos") T(5);
+      if(action==="inversion"){T(1);L("inversion")}else if (action === "movimientos") T(5);
       else if (action === "revision") T(6);
       else if (action === "dia") {
         T(1);
@@ -174,7 +180,7 @@ export function DailyCash() {
         if (/^\d{4}-\d{2}-\d{2}$/.test(when)) date(when);
       } else if (action === "factura" || action === "deuda") {
         T(1);
-        try{L(action + "/" + decodeURIComponent(value))}catch{E("Referencia no válida.")}
+        try{L(action + "/" + decodeURIComponent(value)+"/"+location.hash.split("/").slice(3).join("/"))}catch{E("Referencia no válida.")}
       } else T(0);
     }
     route();
@@ -289,7 +295,7 @@ export function DailyCash() {
     group = category || groups[0],
     options = catalog.filter((c) => c.category === group);
   const link = concepts.find((c) => c.id === concept)?.link;
-  const [moduleName, key] = shortcut.split("/");
+  const [moduleName, key,cap,int,ins] = shortcut.split("/");const split:Record<string,number>={capital:Number(cap)||0,interest:Number(int)||0,insurance:Number(ins)||0};
   const linkedBill = book.bills.find((x) => x.id === key);
   const linkedDebt = book.debts.find((x) => x.id === key);
   const payConcept = concepts.find(
@@ -714,7 +720,7 @@ export function DailyCash() {
                       </small>
                     </>
                   )}
-                  {!editing && link === "debt" && (
+                  {!editing&&mode==="move"&&direction===1&&link==="none"&&<InvestorFields initial={moduleName==="inversion"}/>}{!editing && link === "debt" && (
                     <>
                       <label>
                         Obligación
@@ -753,7 +759,7 @@ export function DailyCash() {
                               name={k}
                               min={0}
                               required
-                              defaultValue={0}
+                              defaultValue={linkedDebt?split[k]||0:0}
                             />
                           </label>
                         ))}
@@ -834,7 +840,7 @@ export function DailyCash() {
                     required
                     name="amount"
                     defaultValue={
-                      editing ? Math.abs(editing.amount) : undefined
+                      editing ? Math.abs(editing.amount) : linkedDebt&&link==="debt"?(split.capital+split.interest+split.insurance||undefined):undefined
                     }
                     readOnly={!!editing?.support}
                   />
@@ -1027,13 +1033,13 @@ export function DailyCash() {
       {daily && shortcut && !mode && (
         <section className="cw-card">
           <p>
-            {linkedBill
+            {moduleName==="inversion"?"Registra un ingreso con concepto sin vínculo y marca Nuevo préstamo de inversionista.":linkedBill
               ? "Factura " + linkedBill.number + " · " + linkedBill.name
               : linkedDebt
                 ? linkedDebt.creditor + " · " + linkedDebt.document
                 : "Sin saldo disponible o sin permiso para registrar el pago."}
           </p>
-          {payConcept && (linkedBill || linkedDebt) && (
+          {moduleName==="inversion"&&<button disabled={!valid||busy||!register} onClick={()=>{const c=concepts.find(x=>x.direction===1&&x.link==="none");if(c){start("move",1,c.category);P(c.id)}}}>Registrar ingreso en {acc.name}</button>}{payConcept && (linkedBill || linkedDebt) && (
             <button
               disabled={!valid || busy || !register}
               onClick={() => {

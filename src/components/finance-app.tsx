@@ -14,7 +14,7 @@ import { Badge, Empty, MutationFeedbackContext } from './ui';
 import { Brand, MobileBrand } from './brand';
 import { TransactionDetail, TransactionsView } from './transaction-view';
 import { ReconciliationsView, ApprovalsView, AlertsView, AuditView, SettingsView } from './operations-view';
-import { DebtHome } from './debt-home';
+
 import { DebtsInventoryIntegrations } from './debts-inventory-integrations';
 import { DebtReportsView } from './debts-reports-view';
 import { InventoryCatalog } from './inventory-catalog';
@@ -26,7 +26,7 @@ import { HistoricalCashWorkspace, type HistoricalCashView } from './historical-c
 import '../app/inventario-central/inventory.css';
 import { CashModule, type CashModuleTab } from './cash-module';
 import { SalesModule } from './sales-module';
-import { AgendaModule } from './agenda-module';
+import {Portfolio, PortfolioAlerts} from './portfolio';
 import { ReportsModule } from './reports-module';
 import { AlegraView } from './alegra-view';
 import { PublicTeam } from './public-workspace';
@@ -93,7 +93,7 @@ export function FinanceApp() {
   const [historicalMonth,setHistoricalMonth]=useState<number>(HISTORICAL_CASH_MONTHS.length);
   const [allHistoricalMovements,setAllHistoricalMovements]=useState(false);
   const historicalRequest=useRef<Promise<HistoricalCashSnapshot>|null>(null);
-  const needsHistoricalPayments=view==='debts'||view==='agenda';
+  const needsHistoricalPayments=false;
   const [historicalPayments,setHistoricalPayments]=useState<PaymentsResult|null>(null);
   const [paymentsMonth,setPaymentsMonth]=useState<number|null>(null);
   const paymentRequest=useRef<{guest:boolean;result:Promise<HistoricalPayments|null>}|null>(null);
@@ -303,7 +303,7 @@ export function FinanceApp() {
     <div className="main-shell">
       <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><MobileBrand/><strong>{navItems.find(i=>i.id===view)?.label}</strong></div><div className="topbar-actions">{!shared&&!publicCashDashboard&&<><div className="global-search"><Search size={16}/><input ref={searchRef} placeholder="Buscar movimientos…" aria-label="Buscar movimientos" value={search} onChange={e=>{setSearch(e.target.value);go('transactions');}}/><kbd>⌘ K</kbd></div><span className="topbar-separator"/><button className="notification-button icon-button" hidden={!allowed('alerts')} aria-label={'Ver '+(allowed('alerts')?openAlerts.length:0)+' alertas'} onClick={()=>go('alerts')}><Bell size={20}/>{allowed('alerts')&&openAlerts.length>0&&<i/>}</button></>}<span className="avatar avatar-small">TE</span></div></header>
       <main id="main-content" data-module={view}>
-        {!shared && view!=='debts' && <section className="page-heading">
+        {!shared && view!=='agenda'&&view!=='debts' && <section className="page-heading">
           <div>
             <div className="eyebrow">TREFIELECTRIC · {guest ? 'VISTA PÚBLICA' : 'EMPRESA'}</div>
             <h1>{navItems.find(i=>i.id===view)?.label ?? 'Movimientos de Caja'}</h1>
@@ -312,13 +312,11 @@ export function FinanceApp() {
             <>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</>
           )}
         </section>}
-        {view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
+        <PortfolioAlerts enabled={!guest&&allowed('debts')&&allowed('agenda')}/>{view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
-        {!guest&&allowed('debts')&&view==='agenda'&&
-          <SharedDebts key={view} agenda/>}
-        {view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
+        {view!=='agenda'&&view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
-        {view!=='team'&&view!=='debts'&&!publicCashDashboard&&<div className="context-bar"><div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div><div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
+        {view!=='team'&&view!=='agenda'&&view!=='debts'&&!publicCashDashboard&&<div className="context-bar"><div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div><div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
         {publicCashDashboard&&historicalWorkspace}
         {!guest&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.</p><a className="button button-primary" href={uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
         {view==='overview'&&!guest&&<><IntegratedSourcesPanel allowAlegra={capabilities.includes('alegra_read')} allowInventory={capabilities.includes('inventory_view')}/><Overview {...props} period={period} go={go} onDetail={setDetail}/></>}
@@ -338,10 +336,9 @@ export function FinanceApp() {
         />}
         {needsHistoricalPayments&&guest&&loadedPayments&&!loadedPayments.snapshot&&!loadedPayments.error&&
           <p className="panel" style={{padding:16}}>El corte de Control de pagos 2026 está pendiente de publicación para visitantes.</p>}
-        {view==='agenda'&&<AgendaModule {...props} historicalPayments={paymentsContext}/>}
+        {(view==='agenda'||view==='debts')&&<Portfolio key={view} agenda={view==='agenda'} guest={guest}/>}
         {view==='inventory'&&<InventoryCatalog embedded/>}
         {view==='sales'&&<SalesModule {...props}/>} 
-        {view==='debts'&&<DebtHome {...props} changeLocation={setLocation} sharedPanel={!guest&&allowed('debts')?<SharedDebts/>:null} historicalPayments={paymentsContext} historicalPaymentsError={loadedPayments?.error} integrations={<><DebtsInventoryIntegrations {...props}/><InventorySupplierOffsets {...props} offsetOnly/></>} reports={<DebtReportsView {...props}/>} onOpenCash={()=>openCash('operations')}/>}
         {needsHistoricalPayments&&loadedPayments?.error&&<div className="panel" style={{padding:16}} role="alert">
           <p>{loadedPayments.error}</p><button type="button" onClick={retryHistoricalPayments}>Reintentar Control de pagos</button>
         </div>}
