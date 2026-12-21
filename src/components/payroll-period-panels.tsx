@@ -1,7 +1,7 @@
 "use client";
 
 import {Quincena} from "./quincena";
-import {SalaryDraft,needsDraft} from "./salary-draft";
+import {needsDraft} from "./salary-draft";
 import type {Planner} from "./payroll-planner";
 import { useState } from "react";
 import { ArrowRight, Calculator, Check, Download, FileText, Plus } from "lucide-react";
@@ -55,10 +55,9 @@ function presetPeriod(today: string, frequency: PayrollFrequency): [string, stri
 
 export function CalculationPanel({ data, periodId, selectPeriod, command, openCash, creating, dismiss, inputs, intake }: PeriodProps & {inputs:PayrollInputs;intake:Planner["intake"]; creating?:boolean; dismiss?:()=>void; command: PayrollAction; openCash?: () => void }) {
   const period = data.periods.find(item => item.id === periodId);
-  const [draftId,setDraftId]=useState("");
-  const sheet=period?.status==="draft"&&period.periodicity==="semimonthly"&&data.can_calculate;
+  const [unsaved,setUnsaved]=useState(""); const dirty=Boolean(period&&unsaved===period.id);
+  const sheet=(period?.status==="draft"||period?.status==="calculated")&&data.can_calculate;
   const basic=period?.status==="draft"&&data.can_calculate&&needsDraft({period,inputs,intake});
-  const extraDraft=period?.status==="draft"&&data.can_calculate&&!basic&&intake.some(r=>!r.employee_id);
   const [action, setAction] = useState<"create" | "calculate" | "approve" | "close" | null>(null);
   const lines = data.lines.filter(line => line.period_id === periodId);
   const itemsForPeriod = new Set(lines.map(line => line.id));
@@ -73,23 +72,21 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
   return <Panel title="Liquidación de nómina" actions={data.can_calculate && <button className="button button-primary" onClick={() => setAction("create")}><Plus size={16}/>Nuevo periodo</button>}>
     <div className={`${styles.inset} ${styles.stack}`}>
       <div className={styles.periodRow}>
-        <PeriodSelect data={data} periodId={periodId} selectPeriod={selectPeriod}/>
+        <PeriodSelect data={data} periodId={periodId} selectPeriod={id=>{if(!dirty||window.confirm("Hay cambios sin guardar. ¿Descartarlos y cambiar de período?")){setUnsaved("");selectPeriod(id)}}}/>
         {period && <PeriodBadge period={period}/>}
         <div className={styles.actions}>
-          {period && !sheet && extraDraft && <button className="button button-secondary" onClick={()=>setDraftId(period.id)}>Borrador con precargados</button>}
           {period && !(sheet&&basic) && data.can_calculate && ["draft", "calculated"].includes(period.status) &&
-            <button className="button button-secondary" onClick={() => basic?setDraftId(period.id):setAction("calculate")}><Calculator size={15}/>{period.status === "calculated" ? "Recalcular" : "Calcular"}</button>}
+            <button className="button button-secondary" disabled={dirty} onClick={() => setAction("calculate")}><Calculator size={15}/>{period.status === "calculated" ? "Recalcular" : "Calcular"}</button>}
           {period?.status === "calculated" && data.can_approve &&
-            <button className="button button-primary" disabled={Boolean(period.pending_events)} onClick={() => setAction("approve")}><Check size={15}/>Aprobar</button>}
+            <button className="button button-primary" disabled={dirty||Boolean(period.pending_events)} onClick={() => setAction("approve")}><Check size={15}/>Aprobar</button>}
           {period && approved(period) && period.status !== "closed" && openCash &&
             <button className="button button-secondary" onClick={openCash}>Abrir Caja<ArrowRight size={15}/></button>}
           {period?.status === "paid" && allReconciled && data.can_pay &&
             <button className="button button-secondary" onClick={() => setAction("close")}>Cerrar periodo</button>}
         </div>
       </div>
-      {period && sheet && <Quincena key={period.id+":"+((period as PayrollPeriod & {draft_revision?:number}).draft_revision??0)} period={period} inputs={inputs} intake={intake} command={command}/>}
-      {period && !sheet && (basic||extraDraft) && (draftId===period.id || Boolean((period as PayrollPeriod & {draft_revision?:number}).draft_revision)) && <SalaryDraft key={period.id} period={period} inputs={inputs} intake={intake} command={command}/>}
-      {!sheet && !basic && period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
+      {period && sheet && <Quincena dirty={v=>setUnsaved(v?period.id:"")} key={period.id+":"+((period as PayrollPeriod & {draft_revision?:number}).draft_revision??0)} period={period} inputs={inputs} intake={intake} command={command}/>}
+      {!dirty && !basic && period?.manual_benefits && <BenefitEditor key={period.id+period.calculated_at} period={period} lines={lines} command={command} editable={data.can_calculate && period.status==="calculated"}/>}
       {period && lines.length > 0 && <PayrollTotals period={period} lines={lines} items={items} payments={payments}/>}
       {period && approved(period) && <p className={styles.subtle}>Aprobada el {formatDate(period.approved_at)} por {period.approved_by_name ?? period.approved_by ?? "usuario autorizado"}.</p>}
       {Boolean(period?.pending_events) && <p className={styles.info} role="status">{period?.pending_events} novedades por decidir antes de aprobar.</p>}
@@ -105,8 +102,8 @@ export function CalculationPanel({ data, periodId, selectPeriod, command, openCa
     </Table>}
     {data.can_calculate && (action === "create" || creating) && <NewPeriod command={command} onClose={() => {setAction(null);dismiss?.()}}/>}
     {action && action !== "create" && period && <FormDialog title={actions[action].title} subtitle={periodRange(period)} onClose={() => setAction(null)} saveLabel={actions[action].title}
-      onSave={() => command(action, { period_id: period.id }, actions[action].message)}>
-      <p className={`full ${styles.info}`}>{actions[action].note} {sheet && action==="calculate" && "Este cálculo formal usa novedades aprobadas. No incorpora los cambios del borrador quincenal."} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
+      onSave={() => command(action, { period_id: period.id, revision:(period as PayrollPeriod & {draft_revision?:number}).draft_revision??0 }, actions[action].message)}>
+      <p className={`full ${styles.info}`}>{actions[action].note} {sheet && action==="calculate" && "Se aplican las exclusiones y tarifas por día guardadas. Las demás novedades requieren aprobación."} {period.manual_benefits && "Prestaciones manuales. Solo se incluirán los valores guardados. Verifica las exclusiones antes de aprobar."}</p>
     </FormDialog>}
   </Panel>;
 }
