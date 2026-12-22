@@ -191,6 +191,8 @@ function SessionGate({
   if (path === "/" && publicEnabled === false && phase !== "ready" && typeof window !== "undefined" && window.location.hash === "#equipo") {
     return <TeamPage />;
   }
+  if(personal && (phase==="login" || phase==="loading")) return <TeamEntry selected="Equipo de planta" loading={phase==="loading"} choose={()=>window.location.assign('/')}/>;
+  if(generalWorkspace && phase==="loading") return <TeamEntry selected={selectedTeam} loading choose={setSelectedTeam}/>;
   if (phase === "login") return generalWorkspace ? <TeamEntry selected={selectedTeam} choose={setSelectedTeam}/> : <WorkforceApp entryOnly />;
   if (phase === "loading" || phase === "error")
     return (
@@ -228,14 +230,14 @@ function SessionGate({
   );
 }
 
-function TeamEntry({selected,choose}:{selected:string;choose:(team:string)=>void}){
+function TeamEntry({selected,choose,loading=false}:{loading?:boolean;selected:string;choose:(team:string)=>void}){
  const teams=[{title:'Equipo administrativo',detail:'Finanzas y gestión',icon:Building2},{title:'Equipo de planta',detail:'Registro individual',icon:Factory},{title:'Vendedores',detail:'Panel comercial',icon:BriefcaseBusiness}];
  function enter(i:number){
    if(i===1){window.location.assign('/usuario/');return}
-   if(i===2||!window.location.hash||window.location.hash==='#ventas/externos') window.history.replaceState(null,'',i===2?'#ventas/externos':'#overview');
+   window.history.replaceState(null,'',i===2?'#ventas/externos':'#overview');
    choose(teams[i].title);
  }
- if(selected)return <><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16,padding:14,flexWrap:'wrap'}}><strong>{selected}</strong><button className="button button-secondary" onClick={()=>{window.history.replaceState(null,'','/');choose('')}}>Cambiar equipo</button></div><WorkforceApp entryOnly/></>;
+
  return <div className="te-access">
  <style>{`
 .te-access{min-height:100dvh;background:#222329;color:#c5d6e9;font-size:15px}
@@ -261,9 +263,26 @@ function TeamEntry({selected,choose}:{selected:string;choose:(team:string)=>void
 .te-access button svg:first-child{box-sizing:border-box;width:42px;height:42px;background:#263c45;border-radius:10px;padding:10px}
 .te-access button svg:last-child{margin-left:auto}
 .te-access button span span{display:block;margin-top:5px;font-size:13px;font-weight:400;color:#a9bbcf}
+.te-access .portal{min-height:466px}
+.te-access .chooser{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.te-access .te-login{color-scheme:dark}
+.te-access .te-login .workforce-access{display:contents}
+.te-access .te-login .workforce-access-brand,.te-access .te-login .workforce-auth-card>a[href="/"],.te-access .te-login .workforce-auth-card>h2+p:has(+form input[autocomplete=current-password]){display:none}
+.te-access .te-login .workforce-auth-card{background:transparent;border:none;box-shadow:none;display:block;width:100%;min-width:0;padding:0;margin:0;color:#c5d6e9}
+.te-access .te-login .workforce-auth-card h2{font-size:26px;color:#c5d6e9;margin:8px 0 18px}
+.te-access .te-login .workforce-form{display:grid;grid-template-columns:1fr;gap:14px;margin:0}
+.te-access .te-login .workforce-form label,.te-access .te-login .workforce-form label span{font-size:13px;color:#c5d6e9;font-weight:600}
+.te-access .te-login .workforce-form input{font-size:16px;background:#252931;border:1px solid #4c5d6a;border-radius:9px;height:44px;padding:10px 12px;width:100%;color:#d3e7f6}
+.te-access .te-login input:focus{outline:2px solid #91d5ed}
+.te-access .te-login button[type=submit]{background:#b4f1fd;color:#182c37;justify-content:center;margin:0;padding:12px;gap:8px;font-size:14px;border:none}
+.te-access .te-login button[type=submit] svg{width:16px;height:16px;padding:0;background:none;color:inherit;margin:0}
+.te-access .te-login .workforce-auth-card p{font-size:13px;max-width:none;color:#a8bcd2;margin:13px 0}
+.te-access .te-login .workforce-auth-card p[role=alert]{color:#ffbba6;background:#402e2a}
+.te-access .te-login .te-back{color:#a5c8df;background:transparent;font-size:13px;border:0;padding:6px 0;width:auto}
+@media(max-width:850px){.te-access .portal{min-height:0}.te-access .chooser{min-height:380px}}
 @media(max-width:850px){.te-access .portal{grid-template-columns:1fr;margin:24px auto;max-width:550px}.te-access .intro{align-items:center;padding:20px 12px}.te-access .intro h1,.te-access .intro small,.te-access .intro p{display:none}.te-access .chooser{padding:22px 15px}.te-access button{font-size:15px;padding:12px;gap:10px}.te-access header{font-size:11px}.te-access header b{font-size:17px}}
  `}</style>
  <header><b><span className="coil"/> Trefil OS</b>Acceso institucional</header>
- <main className="portal"><div className="intro"><div className="lockup" role="img" aria-label="TrefiElectric +15 años"><span className="coil"/><span className="wordmark"/></div><small>Gestión empresarial</small><h1>Trefil OS<span style={{color:'#fee32a'}}>.</span></h1><p>Un solo lugar para la administración, la planta y las ventas.</p></div>
- <div className="chooser"><small>Inicio de sesión</small><h2>Selecciona tu equipo</h2>{teams.map(({title,detail,icon:Icon},i)=><button type="button" key={title} onClick={()=>enter(i)}><Icon/><span>{title}<span>{detail}</span></span><ArrowRight size={20}/></button>)}</div></main></div>
+ <div className="portal"><div className="intro"><div className="lockup" role="img" aria-label="TrefiElectric +15 años"><span className="coil"/><span className="wordmark"/></div><small>Gestión empresarial</small><h1>Trefil OS<span style={{color:'#fee32a'}}>.</span></h1><p>Un solo lugar para la administración, la planta y las ventas.</p></div>
+ <div className="chooser">{selected?<div className="te-login"><small>{selected}</small>{loading?<p role="status">Comprobando sesión…</p>:<WorkforceApp entryOnly/>}<button type="button" className="te-back" onClick={()=>{if(window.location.pathname==='/')window.history.replaceState(null,'','/');choose('')}}>← Cambiar equipo</button></div>:<><small>Inicio de sesión</small><h2>Selecciona tu equipo</h2>{teams.map(({title,detail,icon:Icon},i)=><button type="button" key={title} onClick={()=>enter(i)}><Icon/><span>{title}<span>{detail}</span></span><ArrowRight size={20}/></button>)}</>}</div></div></div>
 }
