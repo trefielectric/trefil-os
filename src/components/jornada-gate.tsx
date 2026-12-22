@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import { CalendarClock } from "lucide-react";
+import { Building2, Factory, BriefcaseBusiness, ArrowRight, CalendarClock } from "lucide-react";
 import { getSupabaseClient, readWorkforcePreview } from "@/lib/supabase/client";
 import { jornadaRpc } from "@/lib/jornada";
 import { PayrollAccessProvider } from "@/lib/payroll/access";
@@ -188,7 +188,7 @@ function SessionGate({
   if (path === "/" && publicEnabled === false && phase !== "ready" && typeof window !== "undefined" && window.location.hash === "#equipo") {
     return <TeamPage />;
   }
-  if (phase === "login") return <WorkforceApp entryOnly />;
+  if (phase === "login") return generalWorkspace ? <TeamEntry/> : <WorkforceApp entryOnly />;
   if (phase === "loading" || phase === "error")
     return (
       <main className="jrn-shell">
@@ -223,4 +223,45 @@ function SessionGate({
       <PayrollAccessProvider>{children}</PayrollAccessProvider>
     </JornadaPermissions.Provider>
   );
+}
+
+function TeamEntry(){
+ const [selected,choose]=useState('');
+ const teams=[{title:'Equipo administrativo',detail:'Finanzas y gestión',icon:Building2},{title:'Equipo de planta',detail:'Registro individual',icon:Factory},{title:'Vendedores',detail:'Panel comercial',icon:BriefcaseBusiness}];
+ function enter(i:number){
+   if(i===1){window.location.assign('/usuario/');return}
+   window.history.replaceState(null,'',i===2?'#ventas/externos':'#overview');
+   choose(teams[i].title);
+ }
+ if(selected)return <><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16,padding:14,flexWrap:'wrap'}}><strong>{selected}</strong><button className="button button-secondary" onClick={()=>{window.history.replaceState(null,'','/');choose('')}}>Cambiar equipo</button></div><WorkforceApp entryOnly/></>;
+ return <div className="te-access">
+ <style>{`
+.te-access{min-height:100dvh;background:#222329;color:#c5d6e9;font-size:15px}
+.te-access header{display:flex;justify-content:space-between;align-items:center;padding:14px 4%;background:#1f2024;border-bottom:1px solid #353b44;color:#a8bcd2;font-size:13px}
+.te-access header b{display:flex;align-items:center;gap:12px;font-size:20px}
+.te-access .coil,.te-access .wordmark{display:block;background:white url(/brand/trefielectric-logo.jpg) no-repeat;flex:none}
+.te-access .coil{width:44px;height:44px;background-size:65px;background-position:center -2px;border-radius:10px}
+.te-access .wordmark{width:182px;height:48px;background-size:203px;background-position:center -151px}
+.te-access .lockup{background:white;display:flex;align-items:center;justify-content:center;border-radius:13px;padding:9px;width:min(278px,100%);gap:2px}
+.te-access .lockup .coil{width:69px;height:69px;background-size:110px;background-position:center -6px}
+.te-access .portal{display:grid;grid-template-columns:4fr 5fr;margin:clamp(30px,9vh,114px) auto;width:min(900px,94%);border:1px solid #394553;border-radius:19px;overflow:hidden;box-shadow:0 18px 48px #10172033}
+.te-access .intro{background:linear-gradient(145deg,#1a395f,#1e3046);padding:46px 36px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.te-access .intro:after{content:'';position:absolute;border:1px solid #8bcbf029;border-radius:50%;height:350px;width:350px;right:-195px;bottom:-230px;box-shadow:0 0 0 18px #91cfff0a,0 0 0 38px #91cfff08,0 0 0 60px #91cfff06}
+.te-access small{display:block;letter-spacing:1.8px;text-transform:uppercase;font-size:11px;font-weight:700;color:#a9cee3}
+.te-access .intro small{margin:42px 0 4px}
+.te-access h1{font-size:45px;margin:0;color:#f0f5fb;letter-spacing:-2px}
+.te-access p{max-width:260px;color:#b8cade;margin:10px 0;line-height:1.6}
+.te-access .chooser{padding:39px;background:#1e2024}
+.te-access h2{margin:8px 0 22px;font-size:26px;letter-spacing:-.8px;color:inherit}
+.te-access button{cursor:pointer;width:100%;display:flex;align-items:center;gap:16px;margin-top:11px;background:#252931;color:inherit;border:1px solid #3b4552;padding:16px;font:inherit;font-weight:650;font-size:16px;border-radius:12px;text-align:left}
+.te-access button:hover,.te-access button:focus-visible{background:#203c50;border-color:#6bb8cf}
+.te-access button svg{flex:none;color:#94d7ef}
+.te-access button svg:first-child{box-sizing:border-box;width:42px;height:42px;background:#263c45;border-radius:10px;padding:10px}
+.te-access button svg:last-child{margin-left:auto}
+.te-access button span span{display:block;margin-top:5px;font-size:13px;font-weight:400;color:#a9bbcf}
+@media(max-width:850px){.te-access .portal{grid-template-columns:1fr;margin:24px auto;max-width:550px}.te-access .intro{align-items:center;padding:20px 12px}.te-access .intro h1,.te-access .intro small,.te-access .intro p{display:none}.te-access .chooser{padding:22px 15px}.te-access button{font-size:15px;padding:12px;gap:10px}.te-access header{font-size:11px}.te-access header b{font-size:17px}}
+ `}</style>
+ <header><b><span className="coil"/> Trefil OS</b>Acceso institucional</header>
+ <main className="portal"><div className="intro"><div className="lockup" role="img" aria-label="TrefiElectric +15 años"><span className="coil"/><span className="wordmark"/></div><small>Gestión empresarial</small><h1>Trefil OS<span style={{color:'#fee32a'}}>.</span></h1><p>Un solo lugar para la administración, la planta y las ventas.</p></div>
+ <div className="chooser"><small>Inicio de sesión</small><h2>Selecciona tu equipo</h2>{teams.map(({title,detail,icon:Icon},i)=><button type="button" key={title} onClick={()=>enter(i)}><Icon/><span>{title}<span>{detail}</span></span><ArrowRight size={20}/></button>)}</div></main></div>
 }

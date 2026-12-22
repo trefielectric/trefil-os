@@ -84,6 +84,7 @@ export function FinanceApp() {
   const [state,setState]=useState<State|null>(null);
   const current=useRef<State|null>(null);
   const [actorId,setActorId]=useState('');
+  const [externalView,setExternalView]=useState(false);
   const [requestedView,setView]=useState<View>('overview');
   const view=allowed(requestedView)?requestedView:(navItems.find(item=>allowed(item.id)&&item.id!=='alegra')?.id??'team');
   const [localView,setLocalView]=useState<View|null>(null);
@@ -143,7 +144,7 @@ export function FinanceApp() {
   },[needsHistoricalPayments,guest,historicalPayments]);
   const notify=useCallback((message:string)=>{setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),5500);},[]);
   useEffect(()=>{
-    const navigate=()=>{setLocalView(null);const [section,tab]=window.location.hash.slice(1).split('/');if(section==='transactions'){window.history.replaceState(null,'','#caja/movimientos');setView('accounts')}else if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
+    const navigate=()=>{setLocalView(null);const [section,tab]=window.location.hash.slice(1).split('/');setExternalView(section==='ventas'&&tab==='externos');if(section==='transactions'){window.history.replaceState(null,'','#caja/movimientos');setView('accounts')}else if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
     navigate();window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate);
   },[]);
   useEffect(()=>{
@@ -250,7 +251,7 @@ export function FinanceApp() {
   const counts:Partial<Record<View,number>>=shared?{}:{approvals:pending.length,alerts:openAlerts.length};
   const go=(id:View)=>{if(id==='transactions'){if(!allowed('accounts'))return;setLocalView(null);setView('accounts');window.location.hash='caja/movimientos';return}if(!allowed(id)){notify('Tu perfil no tiene acceso a este módulo.');return;}setLocalView(null);setView(id);setSearch('');setSidebarOpen(false);window.history.replaceState(null,'',id==='accounts'?'#caja/'+cashTab:id==='inventory'?'#inventarios':id==='sales'?'#ventas':id==='debts'?'#deudas':id==='team'?'#equipo':'#'+id);if(id==='sales')window.dispatchEvent(new HashChangeEvent('hashchange'));};
   counts.notifications=inbox.count;
-  const item=(key:View)=>{const opt=navItems.find(n=>n.id===key);if(!opt||!allowed(key))return null;const Icon=opt.icon;const active=view===key||(key==='sales'&&view==='alegra');return <button onClick={()=>go(key)} className={'nav-item '+(active?'active':'')} aria-current={active?'page':undefined}><Icon size={18}/><span>{opt.label}</span>{!!counts[key]&&<b>{counts[key]}</b>}</button>};
+  const item=(key:View)=>{const opt=navItems.find(n=>n.id===key);if(!opt||!allowed(key))return null;const Icon=opt.icon;const active=(view===key&&!(key==='sales'&&externalView))||(key==='sales'&&view==='alegra');return <button onClick={()=>go(key)} className={'nav-item '+(active?'active':'')} aria-current={active?'page':undefined}><Icon size={18}/><span>{opt.label}</span>{!!counts[key]&&<b>{counts[key]}</b>}</button>};
   const openCash=(tab:CashModuleTab)=>{if(!allowed('accounts'))return;setCashTab(tab);setView('accounts');setSearch('');setSidebarOpen(false);window.history.replaceState(null,'','#caja/'+tab);};
   const props:ViewProps={state,actor,location,mutate,notify};
   const hasAccounts=visibleAccounts(state,location).some(account=>account.active);
@@ -295,7 +296,7 @@ export function FinanceApp() {
       {item('debts')}{item('agenda')}{item('reports')}</nav>
       <div className="nav-label">OPERATIVO</div><nav aria-label="Operativo">
       {item('produccion')}
-      {item('sales')}{allowed('alegra')&& !allowed('sales')&&item('alegra')}{item('inventory')}</nav>
+      {item('sales')}{!guest&&allowed('sales')&&<button className={'nav-item '+(view==='sales'&&externalView?'active':'')} aria-current={view==='sales'&&externalView?'page':undefined} onClick={()=>{setSidebarOpen(false);setSearch('');window.history.replaceState(null,'','#ventas/externos');window.dispatchEvent(new HashChangeEvent('hashchange'));}}><Users size={18}/><span>Vendedores externos</span></button>}{allowed('alegra')&& !allowed('sales')&&item('alegra')}{item('inventory')}</nav>
       <div className="nav-label control-label">CONTROL Y GESTIÓN</div>
       <nav aria-label="Control y gestión">{item('approvals')}{item('reconciliations')}{item('alerts')}{item('audit')}{item('settings')}{item('team')}
       <a className="nav-item" href={uploadsHref}><Code2 size={18}/><span>Bandeja de cargas</span></a><a className="nav-item" href="/desarrolladores/"><Code2 size={18}/><span>Desarrolladores</span></a></nav>      <a className="nav-item" href="/control-administrativo/"><LockKeyhole size={18}/><span>Control Administrativo</span></a>
