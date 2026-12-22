@@ -218,6 +218,7 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
     const form = event.currentTarget;
     const fields = new FormData(form);
     const documentNumber = String(fields.get("document") ?? "");
+    const email = String(fields.get("email") ?? "").trim().toLowerCase();
     const password = String(fields.get("password") ?? "");
     void perform(
       async (client) => {
@@ -264,7 +265,8 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
           window.dispatchEvent(new Event("jornada-updated"));
           if (!entryOnly) await load(client, null);
         } else {
-          await signInWithDocument(client, documentNumber, password);
+          if (!email.includes("@")) throw new WorkforceError("Ingresa tu correo electrónico.");
+          await signInWithDocument(client, email, password);
         }
         form.reset();
       },
@@ -346,7 +348,7 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
                   ? "Crea una contraseña para tu cuenta de Equipo."
                   : setup
                     ? "Tu perfil de propietario ya está reservado. Completa únicamente tu identificación de ingreso y una contraseña nueva."
-                    : "Usa tu número de cédula y la contraseña de Equipo."}
+                    : "Usa tu correo electrónico y contraseña."}
               </p>
               <form onSubmit={submitAccess} className="workforce-form">
                 {setup && <>
@@ -358,10 +360,14 @@ export function WorkforceApp({entryOnly=false}:{entryOnly?:boolean}={}) {
                   </section>
                 </>}
                 {!activation && (
-                  <Field label="Número de cédula" hint={setup ? "Será tu usuario de ingreso. La plataforma no guardará el número completo." : undefined}>
+                  <Field label={setup ? "Número de cédula" : "Correo electrónico"} hint={setup ? "La plataforma no guardará el número completo." : undefined}>
                     <input
-                      name="document"
-                      autoComplete="username"
+                      name={setup ? "document" : "email"}
+                      type={setup ? "text" : "email"}
+                      inputMode={setup ? "text" : "email"}
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      autoComplete={setup ? "off" : "username"}
                       required
                     />
                   </Field>
