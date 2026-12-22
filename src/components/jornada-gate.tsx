@@ -38,6 +38,7 @@ function SessionGate({
 }) {
   const personal = path === "/usuario";
   const generalWorkspace = path === "/";
+  const [selectedTeam,setSelectedTeam]=useState("");
   const institutional = path === "/acceso";
   const privatePayroll = path === "/nomina";
   const beforePlan = ["/cargas", "/facturas", "/inventario-central/documentos"].includes(path);
@@ -123,6 +124,7 @@ function SessionGate({
       // Supabase may fall back to the configured Site URL when an older reset
       // email contains a now-disallowed preview URL. Preserve the recovery
       // session and move it into the dedicated password form.
+      if(event==="SIGNED_OUT") setSelectedTeam("");
       if (event === "PASSWORD_RECOVERY" && path !== "/acceso") {
         setTimeout(() => window.location.replace("/acceso/?recuperacion=1"), 0);
         return;
@@ -161,6 +163,7 @@ function SessionGate({
       window.removeEventListener("jornada-updated", later);
     };
   }, [refresh]);
+  if (generalWorkspace && !selectedTeam) return <TeamEntry selected="" choose={setSelectedTeam}/>;
   if (institutional && (institutionalEntry || publicEnabled === false || phase === "plan" || phase === "ready")) return children;
   if (activation) return <WorkforceApp entryOnly />;
   if (path === "/equipo" && (publicEnabled === false || phase === "plan" || phase === "ready")) return <TeamPage />;
@@ -188,7 +191,7 @@ function SessionGate({
   if (path === "/" && publicEnabled === false && phase !== "ready" && typeof window !== "undefined" && window.location.hash === "#equipo") {
     return <TeamPage />;
   }
-  if (phase === "login") return generalWorkspace ? <TeamEntry/> : <WorkforceApp entryOnly />;
+  if (phase === "login") return generalWorkspace ? <TeamEntry selected={selectedTeam} choose={setSelectedTeam}/> : <WorkforceApp entryOnly />;
   if (phase === "loading" || phase === "error")
     return (
       <main className="jrn-shell">
@@ -225,12 +228,11 @@ function SessionGate({
   );
 }
 
-function TeamEntry(){
- const [selected,choose]=useState('');
+function TeamEntry({selected,choose}:{selected:string;choose:(team:string)=>void}){
  const teams=[{title:'Equipo administrativo',detail:'Finanzas y gestión',icon:Building2},{title:'Equipo de planta',detail:'Registro individual',icon:Factory},{title:'Vendedores',detail:'Panel comercial',icon:BriefcaseBusiness}];
  function enter(i:number){
    if(i===1){window.location.assign('/usuario/');return}
-   window.history.replaceState(null,'',i===2?'#ventas/externos':'#overview');
+   if(i===2||!window.location.hash||window.location.hash==='#ventas/externos') window.history.replaceState(null,'',i===2?'#ventas/externos':'#overview');
    choose(teams[i].title);
  }
  if(selected)return <><div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:16,padding:14,flexWrap:'wrap'}}><strong>{selected}</strong><button className="button button-secondary" onClick={()=>{window.history.replaceState(null,'','/');choose('')}}>Cambiar equipo</button></div><WorkforceApp entryOnly/></>;
