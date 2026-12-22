@@ -1,4 +1,5 @@
 "use client";
+import { groups, Goals, Progress, Photo, Buying } from "./mill";
 import {
   useCallback,
   useEffect,
@@ -54,6 +55,9 @@ const actionNames: Record<string, string> = {
   acceso: "Asignar perfil y permisos",
 };
 const sectionNames: Record<string, string> = {
+  curso: "Avance por referencia",
+  historico: "Órdenes cerradas",
+  compras: "Compras y recuperación",
   personas: "Usuarios y permisos",
   panel: "Panel gerencial",
   auditoria: "Auditoría",
@@ -300,6 +304,10 @@ function EditPanel({
               "responsable",
               "prioridad",
               "bodegaMaterial",
+              "kg",
+              "metal",
+              "r100",
+              "r50",
             ].map((k) => [k, fd.get("_" + k + i)]),
           ),
         );
@@ -613,6 +621,37 @@ function EditPanel({
               </select>
             </label>
           )}
+          {kind === "ficha" && (
+            <label>
+              Ruta sugerida por familia
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const el = e.currentTarget.form?.elements.namedItem(
+                    "ruta",
+                  ) as HTMLTextAreaElement | null;
+                  if (el && e.target.value)
+                    el.value = e.target.value.split(" → ").join("\n");
+                }}
+              >
+                <option value="">Personalizar etapas</option>
+                {Object.entries({
+                  "Alambre forrado": "Trefilado → PVC → Nylon → Enrollado",
+                  "Alambre desnudo": "Trefilado → Enrollado",
+                  "Cable 7 hilos": "Finos → Trenzado → Recubrimiento",
+                  Dúplex: "Finos → Bunchado → PVC",
+                  Encauchetado: "Conductores aislados → Coraza exterior",
+                  "Aluminio aislado": "Trenzado → Polietileno",
+                  ACSR: "Trenzado con núcleo de acero",
+                  "Aluminio forrado": "Trefilado → PVC",
+                }).map(([n, v]) => (
+                  <option key={n} value={"Recuperación → " + v + " → Empaque"}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {fields.map((f) => (
             <Input
               key={f.key}
@@ -791,19 +830,8 @@ function EditPanel({
                 <fieldset key={i}>
                   <legend>Producto {i + 1}</legend>
                   <div className="plant-fields">
-                    <label>
-                      Ficha
-                      <select name={"_ficha" + i} required defaultValue="">
-                        <option value="">Selecciona</option>
-                        {fichas.map((f) => (
-                          <option key={f.id} value={f.id}>
-                            {f.title} · {textValue(f.data.codigo)}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    <Goals i={i} fichas={fichas} />
                     {[
-                      { key: "cantidad", label: "Cantidad", type: "number" },
                       { key: "fecha", label: "Fecha objetivo", type: "date" },
                       { key: "responsable", label: "Responsable" },
                       {
@@ -887,7 +915,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
     [session, setSession] = useState(false);
-  const [kind, setKind] = useState(control ? "panel" : "ot"),
+  const [kind, setKind] = useState(control ? "panel" : "curso"),
     [editor, setEditor] = useState<Editor | null>(null);
   const [search, setSearch] = useState(""),
     [error, setError] = useState(""),
@@ -980,14 +1008,17 @@ export function PlantWorkspace({ area }: { area: Area }) {
         ...(snapshot?.perfil === "CREADOR" ? ["archivo", "revision"] : []),
         ...(has("control.auditar") ? ["auditoria"] : []),
       ]
-    : [...plantKinds, "informes"];
+    : [...plantKinds, "informes", "curso", "historico", "compras"];
   useEffect(() => {
     if (area === "control" && window.location.hash === "#revision")
       setKind("revision");
     if (area === "control" && window.location.hash === "#archivo")
       setKind("archivo");
-    if (area === "produccion" && window.location.hash === "#informes")
-      setKind("informes");
+    if (
+      area === "produccion" &&
+      groups.some((g) => g.slice(1).includes(window.location.hash.slice(1)))
+    )
+      setKind(window.location.hash.slice(1));
   }, [area]);
   const current = sectionsVisible.includes(kind)
     ? kind
@@ -1110,6 +1141,15 @@ export function PlantWorkspace({ area }: { area: Area }) {
       setTimeout(() => URL.revokeObjectURL(url), 3000);
       await refresh();
     });
+  }
+  const group = groups.find((g) => g.slice(1).includes(current)) || groups[0];
+  function go(k: string) {
+    setKind(k);
+    setEditor(null);
+    setSearch("");
+    setNotice("");
+    setError("");
+    window.history.replaceState(null, "", "#" + k);
   }
   const canCreate =
     sections[current] &&
@@ -1270,13 +1310,29 @@ export function PlantWorkspace({ area }: { area: Area }) {
         </button>
       ) : (
         <>
-          <div className="plant-layout">
+          {!control && (
+            <div className="mill-tabs">
+              {groups.map((g) => (
+                <button
+                  key={g[0]}
+                  aria-pressed={g === group}
+                  onClick={() => go(g[1])}
+                >
+                  {g[0]}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className={control ? "plant-layout" : "plant-layout mill-layout"}
+          >
             <nav aria-label="Apartados">
-              {sectionsVisible.map((k) => (
+              {(control ? sectionsVisible : group.slice(1)).map((k) => (
                 <button
                   key={k}
                   aria-current={current === k ? "page" : undefined}
                   onClick={() => {
+                    if (!control) return go(k);
                     setKind(k);
                     setEditor(null);
                     setSearch("");
@@ -1284,13 +1340,17 @@ export function PlantWorkspace({ area }: { area: Area }) {
                     setNotice("");
                   }}
                 >
-                  {label(k)}
+                  {!control && k === "lote" ? "Agrupar rótulos" : label(k)}
                 </button>
               ))}
             </nav>
             <article>
               <div className="plant-heading">
-                <h2>{label(current) || "Sin permisos asignados"}</h2>
+                <h2>
+                  {!control && current === "lote"
+                    ? "Agrupar rótulos"
+                    : label(current) || "Sin permisos asignados"}
+                </h2>
                 <div>
                   <button
                     aria-label="Actualizar"
@@ -1303,7 +1363,10 @@ export function PlantWorkspace({ area }: { area: Area }) {
                       className="button button-primary"
                       onClick={() => edit({ action: "crear" })}
                     >
-                      <Plus size={16} /> Nuevo registro
+                      <Plus size={16} />{" "}
+                      {current === "ot"
+                        ? "Nueva OT de reunión"
+                        : "Nuevo registro"}
                     </button>
                   )}
                 </div>
@@ -1327,8 +1390,27 @@ export function PlantWorkspace({ area }: { area: Area }) {
                   Equipo
                 </a>
               )}
+              {(current === "curso" || current === "historico") && (
+                <Progress
+                  key={current}
+                  rows={snapshot.registros}
+                  closed={current === "historico"}
+                  go={go}
+                />
+              )}
+              {current === "compras" && (
+                <Buying
+                  key={snapshot.persona + snapshot.corte}
+                  write={has("planta.registrar")}
+                />
+              )}
               {current === "panel" && <PlantFinance />}
-              {current === "informes" && <><PlantReport /><PayrollCostsReport /></>}
+              {current === "informes" && (
+                <>
+                  <PlantReport />
+                  <PayrollCostsReport />
+                </>
+              )}
               {(current === "servicio" ||
                 (current === "caso" && control && has("control.aprobar"))) && (
                 <PlantSuppliers
@@ -1346,9 +1428,15 @@ export function PlantWorkspace({ area }: { area: Area }) {
                 </a>
               )}
               {current === "archivo" ? (
-                <CompanyArchive key={snapshot.persona} revision={snapshot.corte} />
+                <CompanyArchive
+                  key={snapshot.persona}
+                  revision={snapshot.corte}
+                />
               ) : current === "revision" ? (
-                <DocumentReview key={snapshot.persona} revision={snapshot.corte} />
+                <DocumentReview
+                  key={snapshot.persona}
+                  revision={snapshot.corte}
+                />
               ) : current === "personas" ? (
                 <>
                   {snapshot.personas.map((m) => (
@@ -1419,7 +1507,9 @@ export function PlantWorkspace({ area }: { area: Area }) {
                 </>
               ) : (
                 current &&
-                current !== "informes" && (
+                !["informes", "curso", "historico", "compras"].includes(
+                  current,
+                ) && (
                   <>
                     <label className="plant-search">
                       <Search size={16} />
@@ -1487,6 +1577,9 @@ export function PlantWorkspace({ area }: { area: Area }) {
                           </span>
                           <span className="plant-state">{r.state}</span>
                         </summary>
+                        {r.kind === "ficha" && (
+                          <Photo id={r.id} write={has("planta.registrar")} />
+                        )}
                         {r.parent && (
                           <p>
                             Origen:{" "}

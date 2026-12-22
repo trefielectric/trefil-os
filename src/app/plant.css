@@ -225,3 +225,104 @@
     margin: 20px 0;
   }
 }
+
+.mill-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px;
+  background: #20242c;
+  border-radius: 14px;
+  margin: 16px 0;
+}
+.mill-tabs button,
+.mill button {
+  border-radius: 9px;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 650;
+  border: 1px solid #485563;
+  color: #d4dfeb;
+}
+.mill-tabs button[aria-pressed="true"],
+.mill-tabs button:hover {
+  background: #246377;
+  color: #fff;
+}
+.mill-layout {
+  display: block;
+}
+.mill-layout nav {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mill-layout nav:has(button:only-child) {
+  display: none;
+}
+.mill button {
+  background: #19576a;
+  color: white;
+  margin: 6px 6px 6px 0;
+}
+.mill button:hover {
+  background: #133953;
+}
+.mill section,
+.mill fieldset,
+.mill details,
+.mill form {
+  padding: 16px;
+  margin: 14px 0;
+  border-radius: 12px;
+  border: 1px solid #d7e1e8;
+  background: #f6f9fb;
+  min-width: 0;
+}
+.mill details,
+.mill form {
+  background: white;
+}
+.mill summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: #194563;
+}
+.mill p {
+  margin: 12px 0;
+  line-height: 1.5;
+}
+.mill progress {
+  accent-color: #216a71;
+  width: 72%;
+  margin-right: 12px;
+}
+.mill .plant-fields {
+  margin: 14px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.mill label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+  min-width: 0;
+}
+.mill input,
+.mill select {
+  border: 1px solid #bdcdd8;
+  border-radius: 7px;
+  padding: 10px;
+  background: white;
+  width: 100%;
+  min-width: 0;
+}
+.mill-msg {
+  position: sticky;
+  top: 8px;
+  background: #ffefb7;
+  padding: 12px;
+  z-index: 2;
+}
+.mill pre {
+  white-space: pre-wrap;
+}
