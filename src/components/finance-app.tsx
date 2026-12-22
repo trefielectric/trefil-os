@@ -6,7 +6,7 @@ import { getDebtCalendar } from '@/lib/debts/engine';
 import { JornadaPermissions, PublicWorkspace } from "@/lib/jornada-permissions";
 import { PayrollWorkspace } from "./payroll-workspace";
 
-import { useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Package, LayoutDashboard, ArrowRightLeft, Wallet, Landmark, CheckCheck, ShieldCheck, Bell, Activity, Settings, Search, ChevronDown, ChevronRight, Plus, Download, ArrowUpRight, ArrowDownLeft, ArrowRight, Building2, Menu, X, HardDrive, Check, LockKeyhole, Users, ShoppingCart, Code2, CalendarClock, FileBarChart, Archive, Receipt } from 'lucide-react';
 import { createEmptyState, formatCOP, getAccountBalance, deriveAlerts, toCents, fromCents } from '@/lib/finance';
 import type { State, Actor, Transaction } from '@/lib/finance';
@@ -84,7 +84,11 @@ export function FinanceApp() {
   const [state,setState]=useState<State|null>(null);
   const current=useRef<State|null>(null);
   const [actorId,setActorId]=useState('');
-  const [externalView,setExternalView]=useState(false);
+  const [target,setTarget]=useState('');
+  const business=!guest&&(target==='negocios/restaurante'?'Restaurante':target==='negocios/lloradero'?'El Lloradero':'');
+  const [opened,setOpened]=useState<Record<string,boolean>>({});
+  const [businessTab,setBusinessTab]=useState('Resumen');
+  useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem('trefil:nav:v2')||'{}');if(stored&&typeof stored==='object')setOpened(stored)}catch{}},[]);
   const [requestedView,setView]=useState<View>('overview');
   const view=allowed(requestedView)?requestedView:(navItems.find(item=>allowed(item.id)&&item.id!=='alegra')?.id??'team');
   const [localView,setLocalView]=useState<View|null>(null);
@@ -144,7 +148,7 @@ export function FinanceApp() {
   },[needsHistoricalPayments,guest,historicalPayments]);
   const notify=useCallback((message:string)=>{setToast(message);if(timer.current)clearTimeout(timer.current);timer.current=setTimeout(()=>setToast(''),5500);},[]);
   useEffect(()=>{
-    const navigate=()=>{setLocalView(null);const [section,tab]=window.location.hash.slice(1).split('/');setExternalView(section==='ventas'&&tab==='externos');if(section==='transactions'){window.history.replaceState(null,'','#caja/movimientos');setView('accounts')}else if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
+    const navigate=()=>{setLocalView(null);const [section,tab]=window.location.hash.slice(1).split('/');setTarget(section+'/'+(tab||''));setBusinessTab('Resumen');if(section==='transactions'){window.history.replaceState(null,'','#caja/movimientos');setView('accounts')}else if(section==='caja'){setView('accounts');if(['operations','accounts','statements','reports'].includes(tab))setCashTab(tab as CashModuleTab);}else if(section==='inventarios'){setView('inventory');}else if(section==='ventas'){setView('sales');}else if(section==='deudas'){setView('debts');}else if(section==='equipo'){setView('team');}else if(navItems.some(item=>item.id===section)){setView(section as View);}};
     navigate();window.addEventListener('hashchange',navigate);return()=>window.removeEventListener('hashchange',navigate);
   },[]);
   useEffect(()=>{
@@ -249,10 +253,20 @@ export function FinanceApp() {
   const openAlerts=alerts.filter(a=>a.status!=='resolved');
   const pending=state.transactions.filter(t=>t.status==='pending');
   const counts:Partial<Record<View,number>>=shared?{}:{approvals:pending.length,alerts:openAlerts.length};
-  const go=(id:View)=>{if(id==='transactions'){if(!allowed('accounts'))return;setLocalView(null);setView('accounts');window.location.hash='caja/movimientos';return}if(!allowed(id)){notify('Tu perfil no tiene acceso a este módulo.');return;}setLocalView(null);setView(id);setSearch('');setSidebarOpen(false);window.history.replaceState(null,'',id==='accounts'?'#caja/'+cashTab:id==='inventory'?'#inventarios':id==='sales'?'#ventas':id==='debts'?'#deudas':id==='team'?'#equipo':'#'+id);if(id==='sales')window.dispatchEvent(new HashChangeEvent('hashchange'));};
+  const go=(id:View)=>{if(allowed(id))setTarget('');if(id==='transactions'){if(!allowed('accounts'))return;setLocalView(null);setView('accounts');window.location.hash='caja/movimientos';return}if(!allowed(id)){notify('Tu perfil no tiene acceso a este módulo.');return;}setLocalView(null);setView(id);setSearch('');setSidebarOpen(false);window.history.replaceState(null,'',id==='accounts'?'#caja/'+cashTab:id==='inventory'?'#inventarios':id==='sales'?'#ventas':id==='debts'?'#deudas':id==='team'?'#equipo':'#'+id);if(id==='sales')window.dispatchEvent(new HashChangeEvent('hashchange'));};
   counts.notifications=inbox.count;
-  const item=(key:View)=>{const opt=navItems.find(n=>n.id===key);if(!opt||!allowed(key))return null;const Icon=opt.icon;const active=(view===key&&!(key==='sales'&&externalView))||(key==='sales'&&view==='alegra');return <button onClick={()=>go(key)} className={'nav-item '+(active?'active':'')} aria-current={active?'page':undefined}><Icon size={18}/><span>{opt.label}</span>{!!counts[key]&&<b>{counts[key]}</b>}</button>};
-  const openCash=(tab:CashModuleTab)=>{if(!allowed('accounts'))return;setCashTab(tab);setView('accounts');setSearch('');setSidebarOpen(false);window.history.replaceState(null,'','#caja/'+tab);};
+  const item=(key:View)=>{const opt=navItems.find(n=>n.id===key);if(!opt||!allowed(key))return null;const Icon=opt.icon;const active=!business&&view===key&&!(key==='sales'&&['ventas/externos','ventas/cartera'].includes(target))&&!(key==='produccion'&&target==='produccion/compras');return <button onClick={()=>go(key)} className={'nav-item '+(active?'active':'')} aria-current={active?'page':undefined}><Icon size={18}/><span>{opt.label}</span>{!!counts[key]&&<b>{counts[key]}</b>}</button>};
+  const shortcut=(name:string,url:string)=>{
+    const Icon=url.startsWith('negocios/')?Building2:url==='ventas/externos'?Users:url==='ventas/cartera'?Wallet:Package;
+    return <button type="button" className={'nav-item '+(target===url?'active':'')} aria-current={target===url?'page':undefined} onClick={()=>{setSearch('');setSidebarOpen(false);window.history.replaceState(null,'','#'+url);window.dispatchEvent(new HashChangeEvent('hashchange'))}}><Icon size={17}/><span>{name}</span></button>
+  };
+  const group=(title:string,items:ReactNode[])=>{
+    if(!items.some(Boolean))return null;
+    const expanded=opened[title]??['Finanzas','Negocios aparte'].includes(title);
+    return <div className="te-group"><button type="button" className="te-toggle" aria-expanded={expanded} onClick={()=>{const next={...opened,[title]:!expanded};setOpened(next);try{localStorage.setItem('trefil:nav:v2',JSON.stringify(next))}catch{}}}>{title}<ChevronDown size={14}/></button>
+    {expanded&&<nav aria-label={title}>{items.map((node,i)=>node?<div key={i}>{node}</div>:null)}</nav>}</div>
+  };
+  const openCash=(tab:CashModuleTab)=>{setTarget('');if(!allowed('accounts'))return;setCashTab(tab);setView('accounts');setSearch('');setSidebarOpen(false);window.history.replaceState(null,'','#caja/'+tab);};
   const props:ViewProps={state,actor,location,mutate,notify};
   const hasAccounts=visibleAccounts(state,location).some(account=>account.active);
   const exportReport=()=>openCash('reports');
@@ -288,25 +302,43 @@ export function FinanceApp() {
   return <MutationFeedbackContext.Provider value={{message:actionError,clear:clearActionError}}><div className="app-shell">
     {sidebarOpen&&<button className="mobile-overlay" aria-label="Cerrar menú" onClick={()=>setSidebarOpen(false)}/>}
     <aside className={'sidebar '+(sidebarOpen?'sidebar-open':'')}>
-      <Brand/><button className="workspace-switch" onClick={()=>go('settings')}><span className="company-icon"><Building2 size={18}/></span><span><strong>Trefil Electric</strong><small>Espacio empresarial</small></span><ChevronDown size={14}/></button>
-      <nav aria-label="Navegación principal">{item('overview')}{item('notifications')}</nav>
-      <div className="nav-label">ADMINISTRATIVO</div>
-      <nav aria-label="Administrativo">{item('accounts')}
-      {item('nomina')}
-      {item('debts')}{item('agenda')}{item('reports')}</nav>
-      <div className="nav-label">OPERATIVO</div><nav aria-label="Operativo">
-      {item('produccion')}
-      {item('sales')}{!guest&&allowed('sales')&&<button className={'nav-item '+(view==='sales'&&externalView?'active':'')} aria-current={view==='sales'&&externalView?'page':undefined} onClick={()=>{setSidebarOpen(false);setSearch('');window.history.replaceState(null,'','#ventas/externos');window.dispatchEvent(new HashChangeEvent('hashchange'));}}><Users size={18}/><span>Vendedores externos</span></button>}{allowed('alegra')&& !allowed('sales')&&item('alegra')}{item('inventory')}</nav>
-      <div className="nav-label control-label">CONTROL Y GESTIÓN</div>
-      <nav aria-label="Control y gestión">{item('approvals')}{item('reconciliations')}{item('alerts')}{item('audit')}{item('settings')}{item('team')}
-      <a className="nav-item" href={uploadsHref}><Code2 size={18}/><span>Bandeja de cargas</span></a><a className="nav-item" href="/desarrolladores/"><Code2 size={18}/><span>Desarrolladores</span></a></nav>      <a className="nav-item" href="/control-administrativo/"><LockKeyhole size={18}/><span>Control Administrativo</span></a>
+      <style>{`
+.sidebar .te-logo{flex:none;border-radius:11px;background:white;color:#52667f;padding:9px 6px;text-align:center;margin-bottom:16px}
+.te-logo>div{display:flex;justify-content:center;align-items:center;height:61px}
+.te-logo i,.te-logo em{display:block;flex:none;background:white url(/brand/trefielectric-logo.jpg) no-repeat}
+.te-logo i{width:56px;height:60px;background-position:center -6px;background-size:96px}
+.te-logo em{width:128px;height:35px;background-size:143px;background-position:center -106px}
+.te-logo small{display:block;margin-top:6px;border-top:1px solid #e7ebf2;padding-top:8px;font-size:10px;letter-spacing:.3px;font-weight:600;color:#52667f}
+.sidebar .te-group{flex:none;border-top:1px solid #ffffff19;margin-top:5px;padding-top:4px}
+.sidebar .te-toggle{display:flex;align-items:center;justify-content:space-between;cursor:pointer;width:100%;padding:11px 10px;font:inherit;font-size:9px;letter-spacing:1.5px;font-weight:650;text-transform:uppercase;color:#bed2ea;border-radius:7px;background:none;border:0}
+.sidebar .te-toggle:hover{background:#ffffff10}
+.te-toggle svg{transition:transform .18s}
+.te-toggle[aria-expanded=false] svg{transform:rotate(-90deg)}
+.cw .cw-actions button.nav-item{width:auto;color:inherit}.cw .cw-actions button.nav-item.active{color:#ffe426}.sidebar .te-group nav{gap:1px}
+.sidebar .te-group .nav-item{min-height:36px;padding:8px 10px;font-size:12px}
+.sidebar .te-group .nav-item.active{color:#f8e62b;background:#f8e62b12;box-shadow:inset 3px 0 #f8e62b}
+.sidebar .sidebar-bottom{padding-top:14px}
+`}</style>
+      <div className="te-logo"><div role="img" aria-label="TrefiElectric +15 años"><i/><em/></div><small>Trefil OS - Gestión empresarial</small></div>
+      <nav aria-label="Navegación principal">{item('overview')}{item('notifications')}{item('reports')}</nav>
+      {group('Finanzas',[item('accounts'),item('agenda'),item('debts'),!guest&&allowed('sales')&&shortcut('Cartera','ventas/cartera'),item('reconciliations')])}
+      {group('Comercial',[item('sales'),!guest&&allowed('sales')&&shortcut('Vendedores externos','ventas/externos'),item('alegra')])}
+      {group('Operación',[item('produccion'),item('inventory'),allowed('produccion')&&shortcut('Compra de material','produccion/compras')])}
+      {group('Equipo y nómina',[item('team'),item('nomina'),!guest&&<a className="nav-item" href="/usuario/"><CalendarClock size={17}/><span>Mi jornada</span></a>])}
+      {!guest&&group('Negocios aparte',[shortcut('Restaurante','negocios/restaurante'),shortcut('El Lloradero','negocios/lloradero')])}
+      {group('Control y gestión',[<a className="nav-item" href="/control-administrativo/"><LockKeyhole size={17}/><span>Control Administrativo</span></a>,item('approvals'),item('alerts'),item('audit')])}
+      {group('Sistema',[item('settings'),<a className="nav-item" href={uploadsHref}><Code2 size={17}/><span>Bandeja de cargas</span></a>,<a className="nav-item" href="/desarrolladores/"><Code2 size={17}/><span>Desarrolladores</span></a>])}
       <div className="sidebar-bottom"><div className="phase-card"><span className="phase-icon">↗</span><strong>Hecho para tu operación.</strong><p>Una base financiera.<br/>Todo un ecosistema por delante.</p><button onClick={()=>go('settings')}>Ver hoja de ruta <ArrowUpRight size={14}/></button></div><button className="backup-sidebar" onClick={()=>go('settings')}><HardDrive size={16}/><span>Respaldo sin verificar</span><i/></button><div className="sidebar-divider"/><button className="profile-button" onClick={()=>setProfileOpen(!profileOpen)} aria-expanded={profileOpen}><span className="avatar">TE</span><span><strong>{guest?"Visitante":shared?"Mi cuenta":roleLabels[actor.role]}</strong><small>{guest?"Perfil público":shared?"Sesión institucional":"Perfil local"}</small></span><ChevronDown size={14}/></button></div>
       {profileOpen&&<div className="profile-menu"><a className="text-button" href="/equipo/">{guest?'Equipo':'Mi cuenta y contraseña'}</a><a className="text-button" href="/usuario/">Mi jornada</a>{!guest&&!shared&&<><div className="eyebrow">ESPACIO LOCAL</div><p className="local-profile-note">Este perfil identifica cambios en este navegador. Equipo, Producción y Control Administrativo utilizan tu cuenta institucional.</p></>}<button onClick={()=>{go('settings');setProfileOpen(false);}}><span>Ver configuración</span><Settings size={15}/></button>{!guest&&<a className="text-button" href="/acceso/?ingresar=1"><LockKeyhole size={15}/> Acceso institucional</a>}</div>}
 
     </aside>
     <div className="main-shell">
-      <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><MobileBrand/><strong>{navItems.find(i=>i.id===view)?.label}</strong></div><div className="topbar-actions">{!shared&&!publicCashDashboard&&<><div className="global-search"><Search size={16}/><input ref={searchRef} placeholder="Buscar movimientos…" aria-label="Buscar movimientos" value={search} onChange={e=>{setSearch(e.target.value);go('transactions');}}/><kbd>⌘ K</kbd></div><span className="topbar-separator"/><button className="notification-button icon-button" hidden={!allowed('alerts')} aria-label={'Ver '+(allowed('alerts')?openAlerts.length:0)+' alertas'} onClick={()=>go('alerts')}><Bell size={20}/>{allowed('alerts')&&openAlerts.length>0&&<i/>}</button></>}<span className="avatar avatar-small">TE</span></div></header>
-      <main id="main-content" data-module={view}>
+      <header className="topbar"><div className="breadcrumbs"><button className="icon-button mobile-menu" aria-label="Abrir menú" onClick={()=>setSidebarOpen(true)}><Menu size={21}/></button><MobileBrand/><strong>{business||navItems.find(i=>i.id===view)?.label}</strong></div><div className="topbar-actions">{!business&&!shared&&!publicCashDashboard&&<><div className="global-search"><Search size={16}/><input ref={searchRef} placeholder="Buscar movimientos…" aria-label="Buscar movimientos" value={search} onChange={e=>{setSearch(e.target.value);go('transactions');}}/><kbd>⌘ K</kbd></div><span className="topbar-separator"/><button className="notification-button icon-button" hidden={!allowed('alerts')} aria-label={'Ver '+(allowed('alerts')?openAlerts.length:0)+' alertas'} onClick={()=>go('alerts')}><Bell size={20}/>{allowed('alerts')&&openAlerts.length>0&&<i/>}</button></>}<span className="avatar avatar-small">TE</span></div></header>
+      <main id="main-content" data-module={business?'negocios':view}>
+        {business?<><section className="page-heading"><div><div className="eyebrow">NEGOCIOS APARTE</div><h1>{business}</h1></div></section>
+        <div className="cw"><nav className="cw-actions" aria-label="Negocios aparte">{shortcut('Restaurante','negocios/restaurante')}{shortcut('El Lloradero','negocios/lloradero')}</nav>
+        <nav className="cw-actions" aria-label={business}>{['Resumen','Caja','Ingresos y gastos','Informes'].map(t=><button key={t} aria-current={t===businessTab?'page':undefined} onClick={()=>setBusinessTab(t)}>{t}</button>)}</nav>
+        <section className="panel" style={{padding:24}}><h2>{businessTab} · {business}</h2><p>Sección pendiente de configuración. Aquí no se registran movimientos de Trefielectric.</p></section></div></>:<>
         {!shared && view!=='agenda'&&view!=='debts' && <section className="page-heading">
           <div>
             <div className="eyebrow">TREFIELECTRIC · {guest ? 'VISTA PÚBLICA' : 'EMPRESA'}</div>
@@ -316,14 +348,14 @@ export function FinanceApp() {
             <>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</>
           )}
         </section>}
-        <PortfolioAlerts enabled={!guest&&allowed('debts')&&allowed('agenda')}/>{view==='produccion'?<PlantWorkspace area="produccion" embedded/>:view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
+        <PortfolioAlerts enabled={!guest&&allowed('debts')&&allowed('agenda')}/>{view==='produccion'?<PlantWorkspace key={target==="produccion/compras"?"compras":"planta"} area="produccion" embedded/>:view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
         {view!=='agenda'&&view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}
         {view!=='team'&&view!=='agenda'&&view!=='debts'&&!publicCashDashboard&&<div className="context-bar"><div className="context-date"><CalendarIcon/><span>Al <strong>{new Intl.DateTimeFormat('es-CO',{dateStyle:'long',timeZone:'America/Bogota'}).format(new Date(DEMO_DATE+'T12:00:00Z'))}</strong></span><span className="context-dot">·</span><span>COP <span className="muted">/</span> Bogotá</span></div><div className="context-filters"><label><Building2 size={14}/><select aria-label="Filtrar por sede" value={location} onChange={e=>setLocation(e.target.value)}><option value="all">Todas las sedes</option>{state.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>{['overview','transactions'].includes(view)&&<label><select aria-label="Período del reporte" value={period} onChange={e=>setPeriod(e.target.value)}>{reportPeriods.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}</div></div>}
         {publicCashDashboard&&historicalWorkspace}
         {!guest&&['overview','transactions'].includes(view)&&allowed('accounts')&&<section className="panel" style={{padding:18,marginBottom:16}}><strong>Histórico de Caja</strong><p>Los indicadores locales no incluyen el histórico de enero a noviembre de 2026.</p><a className="button button-primary" href={uploadsHref+'#caja-historica'}>Ver movimientos y saldos históricos</a></section>}
-        {view==='overview'&&!guest&&<><IntegratedSourcesPanel allowAlegra={capabilities.includes('alegra_read')} allowInventory={capabilities.includes('inventory_view')}/><Overview {...props} period={period} go={go} onDetail={setDetail}/></>}
+        {view==='overview'&&!guest&&<><section className="panel cw" style={{padding:18,marginBottom:16}}><h2>Negocios aparte</h2><div className="cw-actions">{shortcut('Restaurante','negocios/restaurante')}{shortcut('El Lloradero','negocios/lloradero')}</div></section><IntegratedSourcesPanel allowAlegra={capabilities.includes('alegra_read')} allowInventory={capabilities.includes('inventory_view')}/><Overview {...props} period={period} go={go} onDetail={setDetail}/></>}
         {view==='transactions'&&!guest&&<TransactionsView {...props} period={period} search={search} onSearch={setSearch} onDetail={setDetail} onCreate={()=>openCash('operations')}/>}
         {view==='accounts'&&!guest&&<div className="hub" style={{minHeight:0,maxWidth:'100%',padding:'0 18px'}}><CashHistory expanded/><h2>Operación manual de este navegador</h2><p>Los registros locales se muestran aparte del histórico compartido.</p></div>}
         {view==='accounts'&&<CashModule
@@ -355,6 +387,7 @@ export function FinanceApp() {
         {view==='audit'&&<AuditView {...props}/>}
         {view==='settings'&&<SettingsView {...props}/>}
         {view==='team'&&(guest?<PublicTeam/>:<WorkforceEmbedded/>)}
+        </>}
         </>}
         <footer className="page-footer"><span><ShieldCheck size={13}/> Trefil Electric · Trazabilidad en cada decisión</span><span>Fase 01 <i/> Finanzas y control</span></footer>
       </main>
