@@ -37,6 +37,7 @@ type Stock = {
   date: string;
 };
 type Product = {
+  kind?:string;
   key: string;
   name: string;
   code: string;
@@ -66,6 +67,7 @@ const labels = {
   cancelled: "Anulado",
 };
 type Order = {
+  channel:string; serial:string;
   id: string;
   seq: number;
   customer: string;
@@ -107,6 +109,7 @@ type Invoice = {
   owner: string | null;
 };
 type Desk = {
+  sellers:Record<string,string>;
   rights: Record<
     | "alegra"
     | "inventory"
@@ -407,7 +410,7 @@ export function CommercialHome() {
     <div className="cw">
       <div className="cw-actions">
         <a className="primary" href="#ventas/nuevo">
-          Nuevo pedido
+          ＋ Nueva OP
         </a>
         <a href="#ventas/clientes">Buscar cliente</a>
         <a href="#ventas/productos">Consultar productos</a>
@@ -442,17 +445,34 @@ type Dialog =
   | { kind: "map"; product: Product }
   | { kind: "action"; action: string; o: Order };
 type Send = (op: string, arg: Record<string, unknown>) => void;
-const panels = [["clientes","Clientes"],["pedidos","Pedidos y cotizaciones"],["facturas","Facturas"]];
-const tabs = [
-  ["inicio", "Resumen"],
-  ["clientes", "Panel de ventas"],
-  ["productos", "Lista de precios"],
-  ["cartera", "Cartera"],
-];
+const tf=['Trefielectric','Wired','Ventas Página Trefil'];
+const tabs=[['inicio','Resumen general'],['facturas','Ventas Trefil'],['externos','Vendedores externos'],['rec','Ventas Recmetales'],['maq','Venta maquinaria']];
+const aux=[['clientes','Clientes'],['productos','Lista de precios'],['pedidos','Todas las OP'],['cartera','Cartera'],['archivo','Histórico de Alegra']];
+const routes=['facturas','tienda','wired','web'];
+const serial=(o:Order)=>o.serial||'V-'+o.seq;
+const source=(c:string)=>c==='Recmetales'?'materia_prima':c==='Existentes'?'maquinaria_activos':c==='Fabricación'?'pedido':'producto_terminado';
+const stockTitle=(c:string)=>({materia_prima:'Materia prima',maquinaria_activos:'Propiedad, planta y equipo',pedido:'Fabricación sobre pedido · Sin existencias',producto_terminado:'Producto terminado'})[source(c)];
+function Ledger({d,open,create}:{d:Desk;open:(id:string)=>void;create:ReactNode}){
+ const [channel,set]=useState(''),[query,search]=useState(''),[state,status]=useState(''),[reverse,sort]=useState(false);
+ const all=d.orders.filter(x=>x.invoice&&tf.includes(x.channel)).map(x=>{const b=d.bills.find(y=>y.id==='t:'+x.id);return {...x,date:b?.issued||x.created.slice(0,10),due:b?.remaining}}).sort((a,b)=>b.date.localeCompare(a.date)||serial(b).localeCompare(serial(a),'es',{numeric:true}));
+ const sum=(a:typeof all)=>money(a.reduce((n,x)=>n+Math.round(x.total*100),0)/100);
+ const label=(x:typeof all[number])=>x.due==null?'Por verificar':x.due===0?'Pagada':x.due<x.total?'Parcial':'Pendiente';
+ const rows=all.filter(x=>(!channel||channel===x.channel)&&(!state||state===label(x))&&match(query,x.invoice,x.customer_name,serial(x)));
+ if(reverse)rows.reverse();
+ const due=rows.every(x=>x.due!=null)?rows.reduce((n,x)=>n+(x.due??0),0):null;
+ return <>
+ <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(160px,1fr))',gap:12,margin:'18px 0'}}>{[...tf,''].map(c=>{const a=all.filter(x=>!c||x.channel===c);return <button key={c} onClick={()=>set(c)} style={{padding:18,textAlign:'left',borderRadius:12,background:c===channel?'#214662':'#242a33',color:'#c6e7fa',border:'1px solid #405364'}}>{c||'Total general TF'} · {a.length}<strong style={{display:'block',fontSize:21,marginTop:8}}>{sum(a)}</strong></button>})}</div>
+ <Card title="Listado de facturas" sub="Serie TF · Trefielectric, Wired y Ventas Página Trefil">
+ <div className="cw-actions">{create}<button onClick={()=>location.hash='ventas/porfacturar'}>Vincular factura</button></div>
+ <div className="cw-actions"><Search q={query} set={search} hint="Factura o cliente"/><select aria-label="Canal" value={channel} onChange={e=>set(e.target.value)}><option value="">Todos los canales</option>{tf.map(c=><option key={c}>{c}</option>)}</select><select aria-label="Estado" value={state} onChange={e=>status(e.target.value)}><option value="">Todos los estados</option>{['Pagada','Parcial','Pendiente','Por verificar'].map(c=><option key={c}>{c}</option>)}</select><button onClick={()=>sort(!reverse)}>{reverse?'Más antiguas':'Más recientes'}</button><button onClick={()=>{search('');set('');status('');sort(false)}}>Limpiar</button></div>
+ <p>{rows.length} facturas · Facturado {sum(rows)} {due!==null&&<> · Recaudado {money(rows.reduce((n,x)=>n+x.total,0)-due)} · Por cobrar {money(due)}</>}</p>
+ <div style={{overflowX:'auto'}}><table style={{width:'100%',textAlign:'left',borderSpacing:'12px'}}><thead><tr>{['Factura','Fecha','Canal','Cliente','Total','Saldo','Estado'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{rows.map(x=><tr key={x.id}><td><button onClick={()=>open(x.id)}>{x.invoice}</button></td><td>{x.date}</td><td>{x.channel}</td><td>{x.customer_name}</td><td>{money(x.total)}</td><td>{x.due==null?'—':money(x.due)}</td><td>{label(x)}</td></tr>)}</tbody></table></div>
+ {!rows.length&&<p>Sin facturas TF para esta selección.</p>}</Card></>
+}
 function route() {
   const [, t, id] = location.hash.slice(1).split("/");
   return {
-    tab: t === "clientes-sharepoint" ? "clientes" : t || "inicio",
+    tab: t === "clientes-sharepoint" ? "clientes" : t || "facturas",
     id: id ? decodeURIComponent(id) : "",
   };
 }
@@ -460,12 +480,13 @@ import dynamic from "next/dynamic";
 const PriceImport = dynamic(() => import("./sales-price-import").then(m=>m.SalesPriceImport));
 export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
   const { d, err, rev, reload } = useDesk();
-  const [page, P] = useState({ tab: "inicio", id: "" }),
+  const [page, P] = useState({ tab: "facturas", id: "" }),
     [q, Q] = useState(""),
     [dialog, D] = useState<Dialog>(),
     [error, E] = useState(""),
     [busy, B] = useState(false),
     [message, M] = useState("");
+  const [agent,Agent]=useState("SH");
   const request = useRef({ payload: "", id: "" }),
     lock = useRef(false);
   useEffect(() => {
@@ -500,7 +521,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
     try {
       const result = await rpc<{
         id?: string;
-        seq?: number;
+        seq?: number; serial?:string;seller?:string;
         customer?: string;
       }>(op, { ...arg, request: request.current.id });
       request.current = { payload: "", id: "" };
@@ -508,10 +529,10 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
       reload();
       M(
         result.seq
-          ? "Documento interno V-" + result.seq + " guardado en la empresa."
+          ? "Documento " + (result.serial||"V-"+result.seq) + " guardado en la empresa."
           : "Registro guardado en la empresa.",
       );
-      if (result.id) go("pedidos", result.id);
+      if(result.seller){Agent(result.seller);go("externos")}else if (result.id) go("pedidos", result.id);
       else if (result.customer) go("clientes", result.customer);
       else go("productos");
     } catch (e) {
@@ -531,15 +552,18 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
   const r = d.rights,
     p = d.customers.find((c) => c.key === page.id),
     o = d.orders.find((x) => x.id === page.id);
+  const section=page.tab, isTF=routes.includes(section)||section==='porfacturar';
+  const current=section==='externos'?d.sellers[agent]:section==='rec'?'Recmetales':section==='maq'?'Fabricación':section==='exist'?'Existentes':tf[routes.indexOf(section)-1]||tf[0];
+  const byChannel=['externos','rec','maq','exist','tienda','wired','web','porfacturar'].includes(section);
   const related = p ? relatedCards(d.customers, p) : [];
   const person = (id: string) =>
     d.customers.find((c) => c.key === id)?.name || "Ficha vinculada";
   const orderRow = (x: Order) => (
     <Row
       key={x.id}
-      title={"V-" + x.seq + " · " + x.customer_name}
+      title={serial(x) + " · " + x.customer_name}
       sub={
-        labels[x.stage] +
+        (x.channel?x.channel+" · ":"")+labels[x.stage] +
         " · " +
         money(x.total) +
         " · " +
@@ -588,15 +612,15 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
               show({ kind: "create", stage: "order", customer, product })
             }
           >
-            Nuevo pedido
+            ＋ Nueva OP
           </button>
-          <button
+{section==="maq"&&          <button
             onClick={() =>
               show({ kind: "create", stage: "quote", customer, product })
             }
           >
-            Nueva cotización
-          </button>
+            Cotizar fabricación
+          </button>}
         </>
       )}
     </>
@@ -604,27 +628,22 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
   return (
     <div className="cw">
       <nav className="cw-actions" aria-label="Ventas de la empresa">
-        {tabs.map(([k, t]) => (
-          <button
-            key={k}
-            aria-current={(page.tab === k || (k==="clientes" && panels.some(([key])=>key===page.tab))) ? "page" : undefined}
-            onClick={() => go(k)}
-          >
-            {t}
-          </button>
-        ))}
+        {tabs.map(([k,t])=><button key={k} aria-current={(k===section||(isTF&&k==='facturas')||(section==='exist'&&k==='maq'))?'page':undefined} onClick={()=>go(k)}>{t}</button>)}
       </nav>
-      {panels.some(([key])=>key===page.tab) && <>
-        <nav className="cw-actions" aria-label="Panel de ventas">
-          {panels.map(([key,label])=><button key={key} aria-current={page.tab===key?"page":undefined} onClick={()=>go(key)}>{label}</button>)}
-        </nav>
-        <div className="cw-actions">
-          {create()}
-          {r.inventory && <a href="/inventario-central/">Inventario central</a>}
-          {r.alegra&&<a href="#alegra">Histórico de Alegra</a>}
-          {local && <button onClick={local}>Otras funciones y ventas locales</button>}
-        </div>
-      </>}
+      {isTF&&<nav className="cw-actions" aria-label="Ventas Trefil">{['Listado de facturas',...tf].map((name,i)=><button key={name} aria-current={section===routes[i]?'page':undefined} onClick={()=>go(routes[i])}>{name}</button>)}</nav>}
+      {section==='facturas'&&<Ledger d={d} open={id=>go('pedidos',id)} create={create()}/>}
+      {['maq','exist'].includes(section)&&<nav className="cw-actions">{['Fabricación','Existentes'].map((c,i)=><button key={c} aria-current={current===c?'page':undefined} onClick={()=>go(i?'exist':'maq')}>{c}</button>)}</nav>}
+      {section==='externos'&&<><div className="cw-actions">{Object.entries(d.sellers).map(([k,n])=><button key={k} aria-current={k===agent?'page':undefined} onClick={()=>Agent(k)}>{n} · {k}</button>)}</div>
+      {r.write&&<details><summary>＋ Nuevo vendedor</summary><form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);send('seller',{seller:f.get('seller'),prefix:String(f.get('prefix')).toUpperCase()})}}><label>Nombre<input required name="seller" minLength={3}/></label><label>Serie<input name="prefix" pattern="[A-Za-z]{2,5}" required/></label><button disabled={busy}>Guardar vendedor</button></form>{error&&<p>{error}</p>}</details>}</>}
+      {byChannel&&<Card title={section==='porfacturar'?'OP despachadas por facturar':current} sub={(section==='externos'?agent:section==='rec'?'RM':isTF?'TF':'AV')+' · '+stockTitle(current)}>
+      <div className="cw-actions">{section!=='porfacturar'&&create()}{r.inventory&&current!=='Fabricación'&&<a href="#inventarios">Consultar Inventarios</a>}</div>
+      {section==='wired'&&<div className="cw-actions"><button onClick={()=>Q('')}>Todas las OP</button>{Object.entries(labels).filter(([k])=>k!=='quote').map(([k,v])=><button key={k} onClick={()=>Q(v)}>{v} · {d.orders.filter(x=>x.channel==='Wired'&&x.stage===k).length}</button>)}<button onClick={()=>go('cartera')}>Cartera</button></div>}
+      <Search q={q} set={Q} hint="OP, cliente o factura"/>
+      <List items={d.orders.filter(x=>(section==='porfacturar'?tf.includes(x.channel)&&x.stage==='dispatched':x.channel===current)&&match(q,x.customer_name,serial(x),x.invoice,labels[x.stage]))} render={orderRow}/>
+      {section==='porfacturar'&&<p>Abre la OP para vincular el soporte de la factura emitida.</p>}
+      </Card>}
+      <div className="cw-actions">{aux.map(([k,t])=><button key={k} aria-current={section===k?'page':undefined} onClick={()=>go(k)}>{t}</button>)}{local&&<button onClick={local}>Archivo local</button>}</div>
+      {['clientes','pedidos'].includes(section)&&!o&&<div className="cw-actions">{create()}</div>}
       {message && (
         <p role="status" className="cw-success">
           {message}
@@ -788,8 +807,8 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
       )}
       {page.tab === "pedidos" && !o && (
         <Card
-          title="Pedidos y cotizaciones"
-          sub="La referencia V identifica el expediente interno y conserva la cotización al pasar a pedido."
+          title="Todas las OP"
+          sub="Consulta todas las series y sus estados."
         >
           <Search q={q} set={Q} hint="Cliente, referencia, estado o factura" />
           <List
@@ -797,7 +816,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
               match(
                 q,
                 x.customer_name,
-                "V-" + x.seq,
+                serial(x),
                 labels[x.stage],
                 x.invoice,
               ),
@@ -808,7 +827,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
       )}
       {page.tab === "pedidos" && o && (
         <Card
-          title={"V-" + o.seq + " · " + labels[o.stage]}
+          title={serial(o) + " · " + labels[o.stage]}
           sub={[
             o.customer_name,
             new Date(o.created).toLocaleDateString("es-CO"),
@@ -846,7 +865,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
               </button>
             ))}
           </div>
-          {o.stage === "order" && (
+          {o.stage === "order" && o.channel!=="Fabricación" && (
             <p>
               Bodega debe comprobar la presentación y el conteo para reservar.
               Si falta una equivalencia, revisa Productos. El despacho completo
@@ -855,7 +874,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
           )}
         </Card>
       )}
-      {page.tab === "facturas" && (
+      {page.tab === "archivo" && (
         <>
           {r.alegra&&<div className="cw-actions"><a href="#alegra">Histórico de Alegra</a></div>}
           <Card title="Facturas con saldo validado"><List items={d.bills.filter(x=>x.remaining>0)} render={billRow}/></Card>
@@ -894,8 +913,8 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
           title={
             dialog.kind === "create"
               ? dialog.stage === "quote"
-                ? "Nueva cotización"
-                : "Nuevo pedido"
+                ? "Cotizar fabricación"
+                : "＋ Nueva OP"
               : dialog.kind === "action"
                 ? verbs[dialog.action]
                 : (
@@ -914,7 +933,7 @@ export function CommercialWorkspace({local}:{local?:()=>void} = {}) {
           <div className="cw">
             <fieldset disabled={busy}>
               {dialog.kind === "create" ? (
-                <Composer d={d} initial={dialog} send={send} />
+                <Composer initialChannel={current} d={d} initial={dialog} send={send} />
               ) : (
                 <Operation d={d} dialog={dialog} send={send} />
               )}
@@ -974,7 +993,7 @@ function Activity({
         "pedido cotización V-" +
         x.seq +
         " " +
-        labels[x.stage] +
+        (x.channel?x.channel+" · ":"")+labels[x.stage] +
         " " +
         x.lines.map((l) => l.name + " " + l.code).join(" "),
       row: orderRow(x),
@@ -1301,14 +1320,18 @@ function Check({ children }: { children: ReactNode }) {
   );
 }
 function Composer({
+  initialChannel,
   d,
   initial,
   send,
 }: {
   d: Desk;
+  initialChannel:string;
   initial: Extract<Dialog, { kind: "create" }>;
   send: Send;
 }) {
+  const [channel,Channel]=useState(initial.product?.kind==='maquinaria_activos'?'Existentes':initial.product?.kind==='materia_prima'?'Recmetales':initialChannel);
+  const make=channel==='Fabricación';
   const [customer, C] = useState(initial.customer),
     [lines, L] = useState<{ p: Product; qty: string; price: string }[]>(
       initial.product
@@ -1338,10 +1361,10 @@ function Composer({
         e.preventDefault();
         send("create", {
           customer,
-          stage: initial.stage,
+          stage: initial.stage,channel,
           verified: true,
           note: new FormData(e.currentTarget).get("note"),
-          lines: lines.map((l) => ({
+          lines: make?[{spec:new FormData(e.currentTarget).get("spec"),qty:1,price:new FormData(e.currentTarget).get("makePrice")}]:lines.map((l) => ({
             key: l.p.key,
             qty: l.qty,
             price: l.price,
@@ -1349,6 +1372,7 @@ function Composer({
         });
       }}
     >
+      <label>Canal de venta<select value={channel} disabled={initial.stage==='quote'} onChange={e=>{Channel(e.target.value);L([])}}>{[...tf,...Object.values(d.sellers),'Recmetales','Fabricación','Existentes'].map(c=><option key={c}>{c}</option>)}</select></label><p>{stockTitle(channel)}</p>
       {person ? (
         <Row
           title={person.name}
@@ -1396,7 +1420,7 @@ function Composer({
           <b>
             {p.name} · {p.code}
           </b>
-          <StockInfo p={p} />
+          {p.key.startsWith("i:asset:")?<p>Activo del catálogo · Falta verificar el conteo físico antes de reservar.</p>:<StockInfo p={p} />}
           {official(p) && (
             <p>
               Lista {official(p)!.lista} vigente desde {official(p)!.vigente} ·{" "}
@@ -1438,9 +1462,9 @@ function Composer({
           </div>
         </section>
       ))}
-      <Picker
+      {make?<><label>Máquina y especificaciones<input name="spec" minLength={2} maxLength={300} required/></label><label>Valor acordado COP<input name="makePrice" type="number" required min="1"/></label></>:<Picker
         label="Producto por nombre o código"
-        items={d.products.filter((p) => !lines.some((l) => l.p.key === p.key))}
+        items={d.products.filter((p) => p.kind===source(channel)&&!lines.some((l) => l.p.key === p.key))}
         detail={productDetail}
         select={(p) =>
           L([
@@ -1452,18 +1476,18 @@ function Composer({
             },
           ])
         }
-      />
+      />}
       <label>
         Observaciones o referencia del pedido del cliente
         <input name="note" maxLength={500} />
       </label>
-      <h2>
+      {!make&&<h2>
         Total{" "}
         {money(
           lines.reduce((s, l) => s + Math.round(+l.price * +l.qty * 100), 0) /
             100,
         )}
-      </h2>
+      </h2>}
       <Check
         key={JSON.stringify([
           customer,
@@ -1479,9 +1503,9 @@ function Composer({
       </p>
       <button
         className="primary"
-        disabled={!person || !canOrder(person.status) || !lines.length}
+        disabled={!person || !canOrder(person.status) || (!make&&(!lines.length||lines.some(l=>l.p.kind!==source(channel))))}
       >
-        Guardar {initial.stage === "quote" ? "cotización" : "pedido"}
+        Guardar {initial.stage === "quote" ? "cotización" : "OP"}
       </button>
     </form>
   );
@@ -1500,6 +1524,7 @@ function actions(o: Order, d: Desk) {
     case "quote":
       return r.write ? ["confirm", "cancel"] : [];
     case "order":
+      if(o.channel==="Fabricación")return [...(r.approve?["ship"]:[]),...(r.write?["cancel"]:[])];
       return [...(r.stock ? ["reserve"] : []), ...(r.write ? ["cancel"] : [])];
     case "reserved":
       return r.stock ? ["ship", "release"] : [];
@@ -1713,7 +1738,7 @@ function Operation({
       {g.kind === "action" && (
         <>
           <p>
-            V-{g.o.seq} · {g.o.customer_name} · {money(g.o.total)}
+            {serial(g.o)} · {g.o.customer_name} · {money(g.o.total)}
           </p>
           {g.o.lines.map((l, i) => (
             <div className="cw-line" key={l.key}>
@@ -1750,10 +1775,10 @@ function Operation({
             <>
               {proof}
               <Check>
-                Verifiqué ubicación, presentación, cantidades y soporte.
+                {g.o.channel==="Fabricación"?"Verifiqué la entrega de la máquina fabricada sobre pedido.":<>Verifiqué ubicación, presentación, cantidades y soporte.
                 Identifiqué los rollos o cortes cuando corresponde y descarté
                 duplicar el mismo material en otra presentación. Esta acción
-                actualizará Inventario central.
+                actualizará Inventario central.</>}
               </Check>
             </>
           )}
@@ -1766,7 +1791,7 @@ function Operation({
               </p>
               <label>
                 Número de factura
-                <input required name="number" maxLength={80} />
+                <input required name="number" defaultValue={g.o.serial||""} readOnly={!!g.o.serial} maxLength={80} />
               </label>
               {date}
               {proof}
@@ -1787,3 +1812,4 @@ function Operation({
     </form>
   );
 }
+
