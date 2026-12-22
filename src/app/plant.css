@@ -326,3 +326,5 @@
 .mill pre {
   white-space: pre-wrap;
 }
+
+.plant-shell.plant-inline{max-width:none;margin:0;padding:0 0 36px}.plant-inline .mill-tabs{margin-top:0}.plant-inline .mill-layout article,.plant-inline .mill-layout nav{color:#1e3346}

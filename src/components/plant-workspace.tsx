@@ -910,7 +910,7 @@ function EditPanel({
   );
 }
 
-export function PlantWorkspace({ area }: { area: Area }) {
+export function PlantWorkspace({ area,embedded=false }: { area: Area;embedded?:boolean }) {
   const control = area === "control";
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null),
     [loading, setLoading] = useState(true),
@@ -1016,9 +1016,9 @@ export function PlantWorkspace({ area }: { area: Area }) {
       setKind("archivo");
     if (
       area === "produccion" &&
-      groups.some((g) => g.slice(1).includes(window.location.hash.slice(1)))
+      groups.some((g) => g.slice(1).includes(window.location.hash.replace(/^#(?:produccion\/)?/,"")))
     )
-      setKind(window.location.hash.slice(1));
+      setKind(window.location.hash.replace(/^#(?:produccion\/)?/,""));
   }, [area]);
   const current = sectionsVisible.includes(kind)
     ? kind
@@ -1149,7 +1149,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
     setSearch("");
     setNotice("");
     setError("");
-    window.history.replaceState(null, "", "#" + k);
+    window.history.replaceState(null, "", (embedded?"#produccion/":"#") + k);
   }
   const canCreate =
     sections[current] &&
@@ -1248,7 +1248,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
     return result;
   }
   return (
-    <main className="plant-shell">
+    <div className={embedded?"plant-shell plant-inline":"plant-shell"}>{!embedded&&<>
       <header>
         <a href="/">
           <ArrowLeft size={16} />
@@ -1269,7 +1269,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
           <h1>{control ? "Control Administrativo" : "Producción"}</h1>
         </div>
       </div>
-      {error && (
+      </>}{error && (
         <p className="plant-error" role="alert">
           {error}
         </p>
@@ -1707,7 +1707,7 @@ export function PlantWorkspace({ area }: { area: Area }) {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }
 

@@ -1,4 +1,6 @@
 'use client';
+import {PlantWorkspace} from './plant-workspace';
+import '../app/plant.css';
 import { monthlyPayables } from '@/lib/debts/monthly-payables';
 import { getDebtCalendar } from '@/lib/debts/engine';
 import { JornadaPermissions, PublicWorkspace } from "@/lib/jornada-permissions";
@@ -44,6 +46,7 @@ const reportPeriods=Array.from({length:3},(_,offset)=>{
 const navItems = [
   {id:'overview',label:'Resumen general',icon:LayoutDashboard},
   {id:'notifications',label:'Notificaciones',icon:Bell},
+  {id:'produccion',label:'Producción',icon:Package},
   {id:'nomina',label:'Nómina',icon:Receipt},
   {id:'accounts',label:'Manejo de caja',icon:Wallet},
   {id:'agenda',label:'Agenda financiera',icon:CalendarClock},
@@ -66,7 +69,7 @@ type PaymentsResult = { guest: boolean; snapshot: HistoricalPayments | null; err
 type HistoricalCashResult = { snapshot: HistoricalCashSnapshot; error?: never } | { snapshot?: never; error: string };
 
 const viewPermission:Record<View,string> = {
-  nomina:'payroll_read',notifications:'',overview:'finance_view',transactions:'finance_view',accounts:'cash_view',agenda:'agenda_view',
+  produccion:'',nomina:'payroll_read',notifications:'',overview:'finance_view',transactions:'finance_view',accounts:'cash_view',agenda:'agenda_view',
   inventory:'inventory_view',sales:'sales_view',debts:'debts_view',reports:'reports_view',
   alegra:'alegra_read',reconciliations:'finance_view',approvals:'finance_approve',alerts:'finance_view',
   audit:'reports_view',settings:'people_manage',team:'',
@@ -77,7 +80,7 @@ export function FinanceApp() {
   const guest=useContext(PublicWorkspace);
   const uploadsHref=guest?'/cargas/':'/cargas/?ingresar=1';
   const inbox=useInbox(!guest);
-  const allowed=(id:View)=>id==="nomina"?!guest:id==="notifications"?!guest:guest||!viewPermission[id]||capabilities.includes(viewPermission[id]);
+  const allowed=(id:View)=>id==="produccion"?!guest:id==="nomina"?!guest:id==="notifications"?!guest:guest||!viewPermission[id]||capabilities.includes(viewPermission[id]);
   const [state,setState]=useState<State|null>(null);
   const current=useRef<State|null>(null);
   const [actorId,setActorId]=useState('');
@@ -291,7 +294,7 @@ export function FinanceApp() {
       {item('nomina')}
       {item('debts')}{item('agenda')}{item('reports')}</nav>
       <div className="nav-label">OPERATIVO</div><nav aria-label="Operativo">
-      <a className="nav-item" href="/produccion/"><Package size={18}/><span>Producción</span></a>
+      {item('produccion')}
       {item('sales')}{allowed('alegra')&& !allowed('sales')&&item('alegra')}{item('inventory')}</nav>
       <div className="nav-label control-label">CONTROL Y GESTIÓN</div>
       <nav aria-label="Control y gestión">{item('approvals')}{item('reconciliations')}{item('alerts')}{item('audit')}{item('settings')}{item('team')}
@@ -308,11 +311,11 @@ export function FinanceApp() {
             <div className="eyebrow">TREFIELECTRIC · {guest ? 'VISTA PÚBLICA' : 'EMPRESA'}</div>
             <h1>{navItems.find(i=>i.id===view)?.label ?? 'Movimientos de Caja'}</h1>
           </div>
-          {view!=='nomina' && view!=='notifications' && (
+          {view!=='produccion' && view!=='nomina' && view!=='notifications' && (
             <>{!publicCashDashboard&&<div className="heading-buttons">{!['inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-secondary" onClick={exportReport}><Download size={16}/><span>Exportar reporte</span></button>}{canWrite(actor)&&!['accounts','inventory','sales','debts','agenda','reports','alegra','team'].includes(view)&&<button className="button button-primary" onClick={()=>openCash(hasAccounts?'operations':'accounts')}><Plus size={18}/>{hasAccounts?'Ir a Caja':'Crear primera cuenta'}</button>}</div>}</>
           )}
         </section>}
-        <PortfolioAlerts enabled={!guest&&allowed('debts')&&allowed('agenda')}/>{view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
+        <PortfolioAlerts enabled={!guest&&allowed('debts')&&allowed('agenda')}/>{view==='produccion'?<PlantWorkspace area="produccion" embedded/>:view==='nomina'?<PayrollWorkspace/>:view==='notifications'?<PersonalInbox {...inbox}/>:shared?<CompanyWorkspace view={view} allowed={allowed} go={go} local={()=>setLocalView(view)}/>:<>
         {hasShared&&<div className="cw"><div className="cw-actions"><button className="primary" onClick={()=>setLocalView(null)}>Volver a los datos de la empresa</button><span>Las operaciones de esta vista se guardan solo en este navegador.</span></div></div>}
         {view!=='agenda'&&view!=='debts'&&<>{guest?(!publicCashDashboard&&<div className="demo-bar"><span><i/> PERFIL PÚBLICO <b>Los cambios de prueba se descartan al salir.</b></span></div>):<div className="demo-bar"><span><i/> ESPACIO LOCAL <b>Las operaciones locales se conservan por separado de los registros compartidos</b></span><button onClick={()=>go('settings')}>Estado de implementación <ArrowRight size={13}/></button></div>}</>}
         {error&&<div className="error-banner" role="alert">{error}<button aria-label="Cerrar aviso de almacenamiento" onClick={()=>setError('')}><X size={16}/></button></div>}

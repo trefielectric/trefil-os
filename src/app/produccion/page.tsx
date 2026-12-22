@@ -1,7 +1,3 @@
-import type { Metadata } from "next";
-import { PlantWorkspace } from "@/components/plant-workspace";
-import "../plant.css";
-export const metadata: Metadata = { title: "Producción · Trefil OS" };
-export default function Page() {
-  return <PlantWorkspace area="produccion" />;
-}
+'use client';
+import {useEffect} from "react";
+export default function Page(){useEffect(()=>{const tab=window.location.hash.slice(1).replace(/^produccion\/?/,"");window.location.replace("/#produccion"+(tab?"/"+encodeURIComponent(tab):""))},[]);return <a href="/#produccion">Abrir Producción en Trefil OS</a>}
